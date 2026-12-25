@@ -3,6 +3,12 @@
 `@commodore-commander/theia-extension` connects Commodore Commander domain
 services to the Theia/Electron product.
 
+## C64 BASIC V2
+
+The .bas editor runs the current buffer through the standalone Machine view.
+VICE autostarts a temporary PRG after boot. Run the packaged regression with
+`node tools/smoke-test-basic.mjs "<path to packaged executable>"`.
+
 ## Responsibilities
 
 - branding, welcome page, menus, bundled help, and machine/profile selection

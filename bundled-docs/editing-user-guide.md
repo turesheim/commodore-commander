@@ -1,6 +1,6 @@
 # Editing User Guide
 
-This guide covers source editing for Kick Assembler projects in Commodore
+This guide covers source editing for C64 BASIC V2 and Kick Assembler projects in Commodore
 Commander. Character sets, screens, sprites, SIDScore, and debugging have their
 own guides.
 
@@ -101,3 +101,36 @@ Use **F5** or **Ctrl+F5** from an active assembler source to create or reuse a
 matching launch configuration and start the program through Theia's debug
 session manager. See [Debugger User Guide](debugger-user-guide.md) for runtime
 and breakpoint workflows.
+
+## Run C64 BASIC V2
+
+Open `example-workspace/basic/greeting.bas` or save this example as a UTF-8
+file with the **.bas** extension.
+
+```basic
+10 REM C64 BASIC V2
+20 PRINT "{CLR}{WHITE}HELLO FROM BASIC!"
+30 POKE 53281,5
+```
+
+Type a keyword or press **Ctrl+Space** in BASIC code for suggestions and usage
+examples. For example, type `pri` to choose `PRINT` or `PRINT#`. Completions
+insert uppercase keywords and skip strings, DATA fields and REM comments.
+
+Select **C64** in Machine, then click the editor's play button or choose
+**Run C64 BASIC in Machine** in the command palette. Each run replaces the
+standalone machine with a fresh C64 and runs a temporary PRG made from the
+current editor text, including unsaved edits. Save separately to keep changes.
+Stop any debug session first. Look for a white greeting on green. Change the
+last 5 to 2 and run again for red. Use Machine power to stop, then Run to restart.
+
+Use unique, increasing line numbers from 0 to 63999. Blank lines are ignored.
+Keep each line within 80 characters including the number, counting a PETSCII
+escape as one character. Use spaces, not tabs. The editor preserves case on
+disk. Run folds ASCII letters to uppercase even inside strings, DATA and REM.
+Use £, ↑, ← and π for the corresponding C64 symbols. The ^ key also means ↑.
+In literal text use {CLR}, {HOME}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {WHITE},
+{BLACK}, {RED}, {GREEN}, {BLUE}, {YELLOW}, {RVS-ON}, {RVS-OFF} or {$HH}
+for a hexadecimal PETSCII byte except $00 and $22. Use CHR$(34) for a quote.
+Unsupported characters and line errors are reported before launch. The C64
+interpreter reports BASIC syntax and runtime errors in Machine.

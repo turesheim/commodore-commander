@@ -1,3 +1,7 @@
+import { compileC64Basic } from '@commodore-commander/language-support/runtime';
+import { rmSync } from 'node:fs';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import {
     resolveViceCommand,
     withViceConfig,
@@ -68,6 +72,7 @@ export class CommodoreViceEmbedServiceImpl
     protected readonly preferenceService!: PreferenceService;
 
     protected client: CommodoreViceEmbedClient | undefined;
+    private basicDirectory?: string;
     protected readonly standaloneProcess = new ViceStandaloneProcess({
         onStdout: (chunk) => this.handleStdout(chunk),
         onStderr: (chunk) => this.client?.onViceEmbedOutput({
@@ -75,19 +80,27 @@ export class CommodoreViceEmbedServiceImpl
             text: chunk.toString('utf8')
         }),
         onError: (error, pid) => {
+            const basicDirectory = this.basicDirectory;
+            if (basicDirectory) this.removeBasicDirectory(basicDirectory);
             this.emitStatus({
                 state: 'error',
-                message: `Could not start emulator: ${error.message}`,
+                message: basicDirectory
+                    ? `Check the embedded VICE x64sc executable in Settings. ${error.message}`
+                    : `Could not start emulator: ${error.message}`,
                 pid
             });
             this.closeViceFrameTransport();
         },
         onClose: ({ pid, exitCode, signal }) => {
+            const basicDirectory = this.basicDirectory;
+            if (basicDirectory) this.removeBasicDirectory(basicDirectory);
             this.stdoutDecoder.reset();
             this.closeViceFrameTransport();
             this.emitStatus({
                 state: exitCode === 0 ? 'stopped' : 'error',
-                message: formatViceProcessCloseMessage(exitCode, signal),
+                message: basicDirectory && exitCode !== 0
+                    ? 'BASIC launch failed. Check the VICE x64sc executable and ROMs. ' + formatViceProcessCloseMessage(exitCode, signal)
+                    : formatViceProcessCloseMessage(exitCode, signal),
                 pid,
                 exitCode,
                 signal
@@ -144,6 +157,40 @@ export class CommodoreViceEmbedServiceImpl
     }
 
     async launch(request: CommodoreViceEmbedLaunchRequest = {}): Promise<CommodoreViceEmbedLaunchResult> {
+        if (request.basicSource === undefined) return this.launchMachine(request);
+        if (request.machine?.profile !== 'c64' || request.program || request.args) {
+            throw new Error('Run a single BASIC V2 program with the C64 machine selected.');
+        }
+        const program = compileC64Basic(request.basicSource);
+        const directory = await mkdtemp(path.join(tmpdir(), 'cc-basic-'));
+        const file = path.join(directory, 'program.prg');
+        try {
+            await writeFile(file, program);
+            // VICE waits for READY before injecting the PRG into RAM and issuing RUN.
+            return await this.launchMachine({
+                machine: request.machine,
+                args: ['-autostartprgmode', '1', '-autostart', file]
+            }, directory);
+        } catch (error) {
+            this.removeBasicDirectory(directory);
+            throw error;
+        }
+    }
+
+    private removeBasicDirectory(directory: string): void {
+        // Electron may exit immediately after stop, before the child emits close.
+        try {
+            rmSync(directory, { recursive: true, force: true });
+            if (this.basicDirectory === directory) this.basicDirectory = undefined;
+        } catch (error) {
+            this.logger.warn('Could not remove temporary BASIC program: ' + String(error));
+        }
+    }
+
+    protected async launchMachine(
+        request: CommodoreViceEmbedLaunchRequest,
+        basicDirectory?: string
+    ): Promise<CommodoreViceEmbedLaunchResult> {
         this.stopProcess();
         this.emitStatus({ state: 'starting', message: 'Starting emulator.' });
 
@@ -169,6 +216,7 @@ export class CommodoreViceEmbedServiceImpl
         let pid: number | undefined;
         try {
             pid = this.standaloneProcess.start(launch);
+            this.basicDirectory = basicDirectory;
         } catch (error) {
             this.closeViceFrameTransport();
             throw error;
@@ -334,6 +382,7 @@ export class CommodoreViceEmbedServiceImpl
 
     protected stopProcess(): void {
         this.standaloneProcess.stop();
+        if (this.basicDirectory) this.removeBasicDirectory(this.basicDirectory);
         this.stdoutDecoder.reset();
         this.closeViceFrameTransport();
     }

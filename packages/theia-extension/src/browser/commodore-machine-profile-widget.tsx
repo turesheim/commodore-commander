@@ -1,6 +1,8 @@
+import type { CommodoreMachineLaunchConfiguration } from '@commodore-commander/language-support/runtime';
 import * as React from 'react';
 
 import { codicon, ReactWidget } from '@theia/core/lib/browser';
+import { MessageService } from '@theia/core/lib/common/message-service';
 import { Message } from '@theia/core/lib/browser/widgets/widget';
 import {
   Disposable,
@@ -146,6 +148,8 @@ export class CommodoreMachineProfileWidget
   protected status: CommodoreViceEmbedStatusState = 'idle';
   protected statusMessage = 'Off';
   protected lastOutput = '';
+  @inject(MessageService) protected readonly messages!: MessageService;
+  private loadingBasic = false;
   protected recentRuntimeOutput = '';
   protected starting = false;
   // Initially allow cached frames when reconnecting to an existing backend.
@@ -290,6 +294,11 @@ export class CommodoreMachineProfileWidget
   }
 
   onViceEmbedOutput(event: CommodoreViceEmbedOutputEvent): void {
+    if (this.loadingBasic && /AUTOSTART:.*Error/i.test(event.text)) {
+      this.loadingBasic = false;
+      void this.messages.error('VICE could not load the BASIC program. Check the C64 ROMs and autostart settings. ' + event.text.trim().slice(0, 200));
+    }
+    if (/AUTOSTART:.*Done\./i.test(event.text)) this.loadingBasic = false;
     this.applyOutput(event);
   }
 
@@ -606,7 +615,18 @@ export class CommodoreMachineProfileWidget
     await this.powerOnStandalone();
   };
 
-  protected async powerOnStandalone(): Promise<void> {
+  async runBasic(source: string, machine: CommodoreMachineLaunchConfiguration): Promise<void> {
+    if (this.hasEmbeddedViceDebugSession() || this.starting) {
+      throw new Error('Stop debugging or wait for the Machine to finish starting before running BASIC.');
+    }
+    await this.powerOnStandalone(machine, source);
+  }
+
+  protected async powerOnStandalone(
+    machine = this.machineProfileSelection.getActiveMachineConfiguration(),
+    basicSource?: string
+  ): Promise<void> {
+    this.loadingBasic = basicSource !== undefined;
     this.acceptingFrames = true;
     this.starting = true;
     this.runtimeOwner = 'standalone';
@@ -619,13 +639,14 @@ export class CommodoreMachineProfileWidget
     this.update();
     try {
       await this.viceEmbedService.launch({
-        machine: this.machineProfileSelection.getActiveMachineConfiguration()
+        machine, basicSource
       });
     } catch (error) {
       this.applyStatus({
         state: 'error',
         message: error instanceof Error ? error.message : String(error)
       }, 'standalone');
+      if (basicSource !== undefined) throw error;
     }
   }
 
@@ -1020,6 +1041,7 @@ export class CommodoreMachineProfileWidget
     this.statusMessage = event.message ?? (event.state === 'idle' ? 'Off' : event.state);
     this.starting = event.state === 'starting';
     if (event.state === 'stopped' || event.state === 'error') {
+      this.loadingBasic = false;
       this.activeDebugSessionId = undefined;
       this.frame = undefined;
       this.refreshCanvasDisplaySize();
