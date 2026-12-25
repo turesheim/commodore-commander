@@ -322,6 +322,55 @@ export class CommodoreCommanderThemeStyleParticipant implements ColorContributio
   background: rgba(177, 93, 0, 0.22);
 }
 
+.cc-soundboard {
+  overflow: auto;
+  padding: 10px;
+  flex: 1;
+  color: var(--theia-foreground);
+  background: var(--theia-editor-background);
+}
+.cc-soundboard-row, .cc-soundboard-pad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cc-soundboard-row { flex-wrap: wrap; }
+.cc-soundboard-row select { max-width: 320px; }
+.cc-soundboard-row strong { min-width: 110px; }
+.cc-soundboard-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+}
+.cc-soundboard-title {
+  color: var(--theia-descriptionForeground);
+  margin: 4px 0 6px;
+}
+.cc-soundboard .theia-button { margin: 0; }
+.cc-soundboard-pad button { min-height: 32px; }
+.cc-soundboard-pad .theia-button:not(:first-child) {
+  min-width: 22px;
+  width: 22px;
+  padding: 0;
+}
+.cc-soundboard-pad button:first-child {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 1px solid var(--theia-editorGroup-border);
+  gap: 5px;
+}
+.cc-soundboard-pad .effect-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cc-soundboard-pad small { margin-left: auto; opacity: 0.8; }
+.cc-soundboard-pad kbd { font-weight: bold; }
+
 .cc-sidscore-scope-controls {
   align-items: center;
   display: flex;

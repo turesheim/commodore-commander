@@ -39,3 +39,24 @@ The SID’s impact extends beyond its original context. It helped establish seve
 Its sonic fingerprint—characterized by sharp envelopes, resonant filters, and digitally controlled analog irregularities—remains recognizable. Modern genres such as chiptune, synthwave, and certain forms of electronic dance music explicitly reference or emulate SID-like textures.
 
 In summary, early synthesizers introduced the core abstractions of electronic sound design, particularly the ADSR envelope. The SID chip operationalized these ideas in mass-market hardware, making synthesis accessible at scale. Its combination of technical capability, distribution, and creative constraint positioned it as a formative influence on both video game music and contemporary electronic music practices.
+
+## Testing sound effects over music
+
+Open a `.sidscore` file and select **Soundboard** in the SIDScore panel.
+You can also run **Open SIDScore Soundboard** from the command palette.
+
+In `Ricochet.sidscore`, choose **10 · Ricochet - Bank Shot** and click **Play tune**.
+The tune loops as written in the score. Click **PaddleHit** and **BrickScore**
+to hear each effect independently. The voice indicators show which SID voices
+the effects temporarily control. Use **Stop all SFX** to release them while
+the music continues, or choose **SFX only** to audition effects in silence.
+
+An **ANY** pad first uses a voice the tune leaves unused. Bank Shot uses voices
+1 and 2, so the first effect takes voice 3. A simultaneous second effect can
+borrow a music voice until it finishes. Numbered targets stay on their assigned
+voices. While a pad is active, its label shows the actual voice.
+
+The pads are grouped by the tune that defines them. With focus inside the
+soundboard, keys **1** through **9** trigger the corresponding pads. Hover over
+a pad for its duration, priority and retrigger rule. The arrow beside it opens
+the definition. After editing the score, start playback again to reload the pads.

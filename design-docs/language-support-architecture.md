@@ -140,9 +140,11 @@ The Theia/headless runner owns process execution and compiler-output markers.
 `reference/6502.xml` and `reference/c64/c64io.xml` are active lookup data;
 `reference/java` and `reference/antlr` retain migration behavior references.
 Syntax assets and language manifests expose Kick Assembler and initial SIDScore
-editing support. The bundled SIDScore 0.8.0 CLI owns compiler/player semantics,
+editing support. The bundled SIDScore 0.9.0 CLI owns compiler/player semantics,
 including shared effect voice ownership across subtunes; these remain outside
-the TypeScript outline/syntax slice.
+the TypeScript outline/syntax slice. The soundboard uses the same SRAP
+session as playback. The server supplies the effect catalog and arbitrates
+voice ownership. The frontend binds pads and activity to the current score ID.
 
 ## Remaining work
 
