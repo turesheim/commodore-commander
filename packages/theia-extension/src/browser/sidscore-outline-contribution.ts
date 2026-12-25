@@ -99,6 +99,8 @@ function toMonacoSymbolKind(
   switch (kind) {
     case 'subtune':
       return monaco.languages.SymbolKind.Module;
+    case 'pattern':
+      return monaco.languages.SymbolKind.Function;
     case 'effect':
       return monaco.languages.SymbolKind.Event;
   }

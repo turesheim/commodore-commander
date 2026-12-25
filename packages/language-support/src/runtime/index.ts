@@ -219,3 +219,4 @@ export type { KickAssemblerProgramSource, KickAssemblerExpandedSource } from '..
 
 export { DEFAULT_KICK_ASSEMBLER_EXCLUDED_DIRECTORY_NAMES } from '../project/kick-assembler-source-discovery.ts';
 export { basicCompletions, basicLineTokens, compileC64Basic } from '../language/c64-basic.ts';
+export { analyzeSidScorePatterns } from '../language/sidscore-patterns.ts';

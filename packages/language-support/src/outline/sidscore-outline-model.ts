@@ -1,8 +1,9 @@
 import type { TextDocumentModel } from '../document/text-document-model.ts';
 import type { SourceLocation, SourceRange } from '../location/source-location.ts';
-import { createRange } from '../location/source-location.ts';
+import { analyzeSidScorePatterns } from '../language/sidscore-patterns.ts';
+import { comparePositions, createRange } from '../location/source-location.ts';
 
-export type SidScoreOutlineSymbolKind = 'subtune' | 'effect';
+export type SidScoreOutlineSymbolKind = 'subtune' | 'effect' | 'pattern';
 
 export interface SidScoreOutlineSymbol {
   name: string;
@@ -80,7 +81,26 @@ export function buildSidScoreOutline(
   }
 
   closeRemainingBlocks(document, openBlocks);
-  return groupImplicitFirstSubtune(document, symbols);
+  const outline = groupImplicitFirstSubtune(document, symbols);
+  if (!document.text.includes('PATTERN')) return outline;
+
+  // Reuse the scoped index for declarations on the same line or across lines.
+  const tunes = outline.filter(symbol => symbol.kind === 'subtune');
+  for (const item of analyzeSidScorePatterns(document.text).declarations) {
+    const parent = tunes[item.scope];
+    (parent?.children ?? outline).push({
+      name: item.name, kind: 'pattern', detail: 'PATTERN', children: [],
+      selectionRange: { start: document.positionAt(item.start), end: document.positionAt(item.end) },
+      location: {
+        uri: document.uri,
+        range: { start: document.positionAt(item.block.start), end: document.positionAt(item.block.end) }
+      }
+    });
+  }
+  for (const group of [outline, ...tunes.map(tune => tune.children)]) {
+    group.sort((a, b) => comparePositions(a.location.range.start, b.location.range.start));
+  }
+  return outline;
 }
 
 function createLineSymbol(
