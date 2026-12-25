@@ -7,6 +7,7 @@ import {
   FrontendApplicationContribution,
   WidgetManager
 } from '@theia/core/lib/browser';
+import { CommonMenus } from '@theia/core/lib/browser/common-frontend-contribution';
 import { AbstractViewContribution } from '@theia/core/lib/browser/shell/view-contribution';
 import { StatusBar, StatusBarAlignment } from '@theia/core/lib/browser/status-bar/status-bar';
 import {
@@ -30,10 +31,11 @@ import {
 } from '@theia/core/lib/common';
 import { MessageService } from '@theia/core/lib/common/message-service';
 import URI from '@theia/core/lib/common/uri';
-import { EditorManager } from '@theia/editor/lib/browser';
+import { EditorManager, EditorWidget } from '@theia/editor/lib/browser';
 import {
   FileService
 } from '@theia/filesystem/lib/browser/file-service';
+import { FileNode } from '@theia/filesystem/lib/browser/file-tree/file-tree';
 import { NavigatorContextMenu } from '@theia/navigator/lib/browser/navigator-contribution';
 import { inject, injectable } from '@theia/core/shared/inversify';
 
@@ -140,6 +142,18 @@ export namespace SidScoreRuntimeCommands {
     label: 'Export SIDScore as WAV',
     iconClass: 'codicon codicon-export'
   };
+}
+
+const scoreExports = [
+  { command: SidScoreRuntimeCommands.EXPORT_ASM, format: 'asm', label: 'ASM' },
+  { command: SidScoreRuntimeCommands.EXPORT_PRG, format: 'prg', label: 'PRG' },
+  { command: SidScoreRuntimeCommands.EXPORT_SID, format: 'sid', label: 'SID (PSID)' },
+  { command: SidScoreRuntimeCommands.EXPORT_WAV, format: 'wav', label: 'WAV' }
+] as const;
+
+function scoreEditorUri(widget: unknown): URI | undefined {
+  const uri = widget instanceof EditorWidget ? widget.editor.uri : undefined;
+  return uri?.scheme === 'file' && isSidScoreFileExtension(uri.path.ext) ? uri : undefined;
 }
 
 @injectable()
@@ -286,34 +300,42 @@ export class SidScoreRuntimeContribution
         this.playbackState === 'loading',
       isVisible: () => true
     });
-    commands.registerCommand(SidScoreRuntimeCommands.EXPORT_ASM, {
-      execute: () => this.exportActiveScore('asm'),
-      isEnabled: () =>
-        Boolean(this.getActiveEditorSidScoreResource()) && !this.exportInProgress,
-      isVisible: () => true
-    });
-    commands.registerCommand(SidScoreRuntimeCommands.EXPORT_PRG, {
-      execute: () => this.exportActiveScore('prg'),
-      isEnabled: () =>
-        Boolean(this.getActiveEditorSidScoreResource()) && !this.exportInProgress,
-      isVisible: () => true
-    });
-    commands.registerCommand(SidScoreRuntimeCommands.EXPORT_SID, {
-      execute: () => this.exportActiveScore('sid'),
-      isEnabled: () =>
-        Boolean(this.getActiveEditorSidScoreResource()) && !this.exportInProgress,
-      isVisible: () => true
-    });
-    commands.registerCommand(SidScoreRuntimeCommands.EXPORT_WAV, {
-      execute: () => this.exportActiveScore('wav'),
-      isEnabled: () =>
-        Boolean(this.getActiveEditorSidScoreResource()) && !this.exportInProgress,
-      isVisible: () => true
-    });
+    for (const { command, format } of scoreExports) {
+      commands.registerCommand(command, {
+        execute: () => this.exportScore(format),
+        isEnabled: () => Boolean(this.getActiveEditorSidScoreResource()) && !this.exportInProgress,
+        isVisible: () => true
+      });
+      commands.registerCommand({ id: command.id + '.navigator' }, {
+        execute: () => {
+          const uri = this.getSelectedScoreFile();
+          return uri && this.exportScore(format, uri);
+        },
+        isEnabled: () => Boolean(this.getSelectedScoreFile()) && !this.exportInProgress,
+        isVisible: () => Boolean(this.getSelectedScoreFile())
+      });
+    }
+  }
+
+  protected getSelectedScoreFile(): URI | undefined {
+    const { selection } = this.selectionService;
+    if (Array.isArray(selection) && selection.length !== 1) return undefined;
+    const node = Array.isArray(selection) ? selection[0] : selection;
+    if (!FileNode.is(node)) return undefined;
+    const uri = node.fileStat.resource;
+    return uri.scheme === 'file' && isSidScoreFileExtension(uri.path.ext) ? uri : undefined;
   }
 
   override registerMenus(menus: MenuModelRegistry): void {
     super.registerMenus(menus);
+    const exportMenu = [...CommonMenus.FILE_SAVE, 'sidscore-export'];
+    const navigatorMenu = [...NavigatorContextMenu.NAVIGATION, 'sidscore-export'];
+    menus.registerSubmenu(exportMenu, 'Export SIDScore');
+    menus.registerSubmenu(navigatorMenu, 'Export SIDScore', { sortString: '3' });
+    for (const { command, label } of scoreExports) {
+      menus.registerMenuAction(exportMenu, { commandId: command.id, label });
+      menus.registerMenuAction(navigatorMenu, { commandId: command.id + '.navigator', label });
+    }
     menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
       commandId: SidScoreRuntimeCommands.PLAY.id,
       label: SidScoreRuntimeCommands.PLAY.label,
@@ -322,6 +344,12 @@ export class SidScoreRuntimeContribution
   }
 
   registerToolbarItems(toolbar: TabBarToolbarRegistry): void {
+    toolbar.registerItem({
+      id: 'commodoreCommander.sidscore.editor.export',
+      render: widget => this.renderExportToolbarItem(scoreEditorUri(widget)),
+      isVisible: widget => Boolean(scoreEditorUri(widget)),
+      onDidChange: this.toolbarDidChangeEmitter.event
+    });
     toolbar.registerItem({
       id: 'commodoreCommander.sidscore.subtune.toolbar',
       render: () => this.renderSubtuneToolbarItem(),
@@ -542,29 +570,27 @@ export class SidScoreRuntimeContribution
     }
   }
 
-  protected async exportActiveScore(format: SidScoreExportFormat): Promise<void> {
-    const resourceUri = this.getActiveEditorSidScoreResource();
+  protected async exportScore(
+    format: SidScoreExportFormat,
+    resourceUri = this.getActiveEditorSidScoreResource()
+  ): Promise<void> {
+    if (this.exportInProgress) return;
     if (!resourceUri) {
       this.messageService.warn('Open a .sidscore file before exporting.');
       return;
     }
 
+    this.exportInProgress = true;
+    this.toolbarDidChangeEmitter.fire();
     try {
-      const sourceText = await this.refreshSubtunes(resourceUri, true);
-      if (sourceText === undefined) {
-        return;
-      }
-
-      this.exportInProgress = true;
-      this.toolbarDidChangeEmitter.fire();
-      const selectedSubtune = normalizeSubtuneNumber(this.selectedSubtune);
+      const { sourceText, currentSubtune } = await this.readScore(resourceUri);
       const outputUri = toSidScoreExportOutputUri(resourceUri, format);
       const result = await this.sidScoreRuntimeService.exportScore({
         resourceUri: resourceUri.toString(),
         outputUri: outputUri.toString(),
         format,
         sidModel: this.getInstrumentWidget()?.getSidModel(),
-        subtune: selectedSubtune,
+        subtune: currentSubtune,
         sourceText
       });
       this.messageService.info(
@@ -598,6 +624,23 @@ export class SidScoreRuntimeContribution
     await this.refreshSubtunes(resourceUri);
   }
 
+  protected async readScore(resourceUri: URI) {
+    const sourceText =
+      this.getOpenEditorSourceText(resourceUri) ??
+      (await this.fileService.read(resourceUri, {
+        acceptTextOnly: true
+      })).value;
+    const catalog = extractSidScoreSubtuneCatalog(sourceText);
+    const sameResource =
+      this.currentScoreResource?.toString() === resourceUri.toString();
+    const currentSubtune = catalog.subtunes.some(
+      (subtune) => subtune.number === this.selectedSubtune
+    ) && sameResource
+      ? this.selectedSubtune
+      : catalog.defaultSubtune;
+    return { sourceText, catalog, currentSubtune };
+  }
+
   protected async refreshSubtunes(
     resourceUri: URI,
     reportErrors = false
@@ -610,20 +653,7 @@ export class SidScoreRuntimeContribution
     }
 
     try {
-      const sourceText =
-        this.getOpenEditorSourceText(resourceUri) ??
-        (await this.fileService.read(resourceUri, {
-          acceptTextOnly: true
-        })).value;
-      const catalog = extractSidScoreSubtuneCatalog(sourceText);
-      const sameResource =
-        this.currentScoreResource?.toString() === resourceUri.toString();
-      const currentSubtune = catalog.subtunes.some(
-        (subtune) => subtune.number === this.selectedSubtune
-      ) && sameResource
-        ? this.selectedSubtune
-        : catalog.defaultSubtune;
-
+      const { sourceText, catalog, currentSubtune } = await this.readScore(resourceUri);
       this.currentScoreResource = resourceUri;
       this.subtunes = catalog.subtunes;
       this.selectedSubtune = currentSubtune;
@@ -912,8 +942,7 @@ export class SidScoreRuntimeContribution
     );
   }
 
-  protected renderExportToolbarItem(): React.ReactNode {
-    const resourceUri = this.getActiveEditorSidScoreResource();
+  protected renderExportToolbarItem(resourceUri = this.getActiveEditorSidScoreResource()): React.ReactNode {
     const disabled = !resourceUri || this.exportInProgress;
     const title = resourceUri
       ? `Export ${resourceUri.path.base} with SIDScore player server`
@@ -952,7 +981,7 @@ export class SidScoreRuntimeContribution
             const format = event.currentTarget.value as SidScoreExportFormat;
             event.currentTarget.value = '';
             if (format) {
-              void this.exportActiveScore(format);
+              void this.exportScore(format, resourceUri);
             }
           },
           style: {
@@ -974,33 +1003,8 @@ export class SidScoreRuntimeContribution
           },
           this.exportInProgress ? 'Exporting...' : 'Export...'
         ),
-        React.createElement(
-          'option',
-          {
-            value: 'asm'
-          },
-          'ASM'
-        ),
-        React.createElement(
-          'option',
-          {
-            value: 'prg'
-          },
-          'PRG'
-        ),
-        React.createElement(
-          'option',
-          {
-            value: 'sid'
-          },
-          'SID (PSID)'
-        ),
-        React.createElement(
-          'option',
-          {
-            value: 'wav'
-          },
-          'WAV'
+        ...scoreExports.map(({ format, label }) =>
+          React.createElement('option', { key: format, value: format }, label)
         )
       )
     );
@@ -1109,15 +1113,7 @@ export class SidScoreRuntimeContribution
   }
 
   protected getActiveEditorSidScoreResource(): URI | undefined {
-    const resourceUri = this.editorManager.currentEditor?.editor.uri;
-
-    if (!resourceUri || resourceUri.scheme !== 'file') {
-      return undefined;
-    }
-
-    return isSidScoreFileExtension(resourceUri.path.ext)
-      ? resourceUri
-      : undefined;
+    return scoreEditorUri(this.editorManager.currentEditor);
   }
 
   protected getOpenEditorSourceText(resourceUri: URI): string | undefined {
