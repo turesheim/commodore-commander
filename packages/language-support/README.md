@@ -3,6 +3,9 @@
 `@commodore-commander/language-support` owns TypeScript language logic,
 machine/reference data and build planning. It has no Theia or Eclipse runtime dependency.
 
+`src/language/c64-basic.ts` shares BASIC V2 tokenization between editor coloring,
+completion and PETSCII PRG generation.
+
 ## Source and package entry points
 
 - `src/**/*.ts` is the maintained source. Generated Langium TypeScript under

@@ -14,6 +14,7 @@ executing KickAss builds, not for editor lookup.
 | `langium`, `outline` | Retained structural parse API and semantic editor-neutral outline |
 | `lookup`, `features`, `symbols` | Cached document analysis/index assembly and editor features |
 | `reference`, `machines` | XML assets, hardware facts, profiles and filtered lookup |
+| `language/c64-basic` | C64 BASIC V2 scanner, completion, PETSCII encoding and PRG line links |
 | `project`, `build` | Recursive include graph, diagnostics and program/profile/run planning |
 
 Maintained sources are `.ts`. `src/langium/generated/*.ts` is committed generator

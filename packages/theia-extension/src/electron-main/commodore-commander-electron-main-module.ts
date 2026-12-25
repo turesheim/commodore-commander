@@ -239,6 +239,7 @@ type ElectronScreenCaptureStep =
   | { readonly type: 'openOutlineView' }
   | { readonly type: 'openSidSfxEditor' }
   | { readonly type: 'prepareC64VisualDebuggerDemoState' }
+  | { readonly type: 'waitForBasicBackground'; readonly color: 'green' | 'red' }
   | { readonly type: 'powerOffMachine'; readonly replayLateFrame?: boolean }
   | { readonly type: 'revealMemoryTextColumn' }
   | {
@@ -435,8 +436,10 @@ async function runElectronScreenCapture(
     throw new Error(`Unable to open screen capture source: ${config.sourcePath}`);
   }
 
-  await waitForBodyText(window, 'Kick Assembler', config.timeoutMs);
-  await waitForBodyText(window, 'lib/shared.asm', config.timeoutMs);
+  if (!config.sourcePath.toLowerCase().endsWith('.bas')) {
+    await waitForBodyText(window, 'Kick Assembler', config.timeoutMs);
+    await waitForBodyText(window, 'lib/shared.asm', config.timeoutMs);
+  }
   await waitForCondition(
     window,
     `!document.querySelector('.theia-preload')`,
@@ -667,6 +670,15 @@ async function runScreenCaptureStep(
       if (!opened) {
         throw new Error('Unable to open SID SFX editor.');
       }
+      return;
+    }
+    case 'waitForBasicBackground': {
+      await waitForCondition(window, `(() => {
+        const canvas = document.querySelector('.cc-machine-vice-screen canvas');
+        if (!canvas?.width || !canvas.height) return false;
+        const [r, g, b] = canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+        return ${step.color === 'green' ? 'g > Math.max(r, b) + 20' : 'r > Math.max(g, b) + 20'};
+      })()`, timeoutMs, `BASIC did not turn the C64 background ${step.color}.`);
       return;
     }
     case 'powerOffMachine': {

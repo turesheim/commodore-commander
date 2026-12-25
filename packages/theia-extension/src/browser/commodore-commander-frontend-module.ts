@@ -155,6 +155,7 @@ import {
 import { KickAssemblerEditorLookupContribution } from './kick-assembler-editor-lookup-contribution';
 import { KickAssemblerLanguageContribution } from './kick-assembler-language-contribution';
 import { KickAssemblerOutlineContribution } from './kick-assembler-outline-contribution';
+import { C64BasicContribution } from './c64-basic-contribution';
 import { SidScoreLanguageContribution } from './sidscore-language-contribution';
 import { SidScoreOutlineContribution } from './sidscore-outline-contribution';
 import {
@@ -432,6 +433,11 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bind(KickAssemblerLanguageContribution).toSelf().inSingletonScope();
   bind(FrontendApplicationContribution).toService(KickAssemblerLanguageContribution);
   bind(LanguageGrammarDefinitionContribution).toService(KickAssemblerLanguageContribution);
+  bind(C64BasicContribution).toSelf().inSingletonScope();
+  bind(FrontendApplicationContribution).toService(C64BasicContribution);
+  bind(CommandContribution).toService(C64BasicContribution);
+  bind(TabBarToolbarContribution).toService(C64BasicContribution);
+
   bind(SidScoreLanguageContribution).toSelf().inSingletonScope();
   bind(FrontendApplicationContribution).toService(SidScoreLanguageContribution);
   bind(LanguageGrammarDefinitionContribution).toService(SidScoreLanguageContribution);

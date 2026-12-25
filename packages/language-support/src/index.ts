@@ -301,3 +301,4 @@ export { expandKickAssemblerSource } from './project/kick-assembler-expanded-sou
 export type { KickAssemblerProgramSource, KickAssemblerExpandedSource } from './project/kick-assembler-expanded-source.ts';
 
 export { DEFAULT_KICK_ASSEMBLER_EXCLUDED_DIRECTORY_NAMES } from './project/kick-assembler-source-discovery.ts';
+export { basicCompletions, basicLineTokens, compileC64Basic } from './language/c64-basic.ts';

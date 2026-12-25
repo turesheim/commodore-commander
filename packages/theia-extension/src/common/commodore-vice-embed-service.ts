@@ -24,6 +24,7 @@ export interface CommodoreViceEmbedLaunchRequest {
     readonly args?: readonly string[];
     readonly cwd?: string;
     readonly program?: string;
+    readonly basicSource?: string;
     readonly machine?: CommodoreMachineLaunchConfiguration;
 }
 
