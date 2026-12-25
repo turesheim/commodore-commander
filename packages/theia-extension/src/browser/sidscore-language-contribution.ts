@@ -6,6 +6,7 @@ import type { LanguageGrammarDefinitionContribution } from '@theia/monaco/lib/br
 import type { GrammarDefinition, TextmateRegistry } from '@theia/monaco/lib/browser/textmate/textmate-registry';
 import * as monaco from '@theia/monaco-editor-core';
 
+import { registerPatternSupport } from './sidscore-pattern-support';
 import sidScoreGrammar from '@commodore-commander/language-support/syntaxes/sidscore.tmLanguage.json';
 import sidScoreLanguageConfiguration from '@commodore-commander/language-support/syntaxes/sidscore.language-configuration.json';
 
@@ -65,6 +66,7 @@ export class SidScoreLanguageContribution implements FrontendApplicationContribu
 
     monaco.languages.setLanguageConfiguration(SID_SCORE_LANGUAGE_ID, toLanguageConfiguration());
 
+    this.toDispose.push(registerPatternSupport(SID_SCORE_LANGUAGE_ID));
     for (const model of monaco.editor.getModels()) {
       this.ensureSidScoreLanguage(model);
     }

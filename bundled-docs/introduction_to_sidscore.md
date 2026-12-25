@@ -40,6 +40,42 @@ Its sonic fingerprint—characterized by sharp envelopes, resonant filters, and 
 
 In summary, early synthesizers introduced the core abstractions of electronic sound design, particularly the ADSR envelope. The SID chip operationalized these ideas in mass-market hardware, making synthesis accessible at scale. Its combination of technical capability, distribution, and creative constraint positioned it as a formative influence on both video game music and contemporary electronic music practices.
 
+## Switching instruments in a voice
+
+If the score defines `INSTR comet`, type `comet` in a voice body to select it.
+This has the same effect as `INSTR=comet`. The name must match exactly,
+including case. An unknown instrument name is an error.
+
+```sidscore
+TEMPO 120
+INSTR lead WAVE=SAW ADSR=2,3,8,5
+INSTR comet WAVE=TRI ADSR=0,4,10,4
+VOICE 1 lead: C4 comet D4 lead E4
+```
+
+Here the middle note uses `comet`. Switching takes no time and affects only
+that voice. The selection stays active until the next switch.
+
+## Reusing a phrase
+
+Declare a named pattern in the tune that uses it. Type `@` to complete a name,
+hover to inspect the phrase, or press **F12** to go to its definition.
+The Outline lists patterns alongside effects.
+
+```sidscore
+TEMPO 120
+INSTR lead WAVE=TRI ADSR=0,4,10,4
+PATTERN echo { C8 R8 }
+PATTERN answer { @echo D4 }
+VOICE 1 lead: O4 (@answer)x2 O5 @echo
+```
+
+Each call behaves like writing the body at that point. The phrase inherits the
+voice's octave, instrument and timing settings. Changes it makes persist after
+the call. The example repeats the answer twice and plays the echo an octave
+higher. Names are case-sensitive and local to the default tune or one `TUNE`
+block. Forward references work. Recursive calls are errors.
+
 ## Testing sound effects over music
 
 Open a `.sidscore` file and select **Soundboard** in the SIDScore panel.

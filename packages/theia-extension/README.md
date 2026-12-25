@@ -23,6 +23,7 @@ VICE autostarts a temporary PRG after boot. Run the packaged regression with
   watchpoints, and debugger state integration
 - character-set, screen, and sprite editors, including import/export and
   stopped-session memory transfers
+- SIDScore pattern completion, diagnostics, navigation and hover in Monaco
 - SIDScore runtime/player, MIDI input, instrument and SFX controls, waveform
   and spectrogram views
 - embedded VICE canvas/input, standalone/debug launch coordination through

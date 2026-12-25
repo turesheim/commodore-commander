@@ -28,7 +28,7 @@ TypeScript directly through Node's type stripping.
 | --- | --- |
 | `document`, `location`, `resolution` | Text/position models, file-URI helpers, loading and include resolution |
 | `semantic`, `parsing` | Tolerant expression/scope/import/directive model and a compatibility scanner facade |
-| `langium`, `outline` | Retained structural parse API, semantic Kick Assembler outline and SIDScore subtune/effect outline |
+| `langium`, `outline` | Retained structural parse API, semantic Kick Assembler outline and SIDScore subtune, pattern and effect outline |
 | `lookup`, `features`, `symbols` | Definitions/references, hover content, completion, rename, workspace symbols, semantic tokens, folding, formatting and quick fixes |
 | `reference`, `machines` | XML mnemonic/C64 I/O data and typed machine/profile facts |
 | `project`, `build` | Include graph, program/profile/run settings, standalone roots, generated assets and KickAss invocation planning |
