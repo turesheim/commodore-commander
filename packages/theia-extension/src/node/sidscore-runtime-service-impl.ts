@@ -102,6 +102,10 @@ const FRAME_MIDI_STATE = 0x28;
 const FRAME_EXPORT_RESULT = 0x29;
 const FRAME_ERROR = 0x7f;
 
+const FRAME_CONTROL_EFFECT = 0x1a;
+const FRAME_EFFECT_CATALOG = 0x2a;
+const FRAME_EFFECT_STATE = 0x2b;
+const CAPABILITY_LIVE_EFFECTS = 1 << 9;
 const CAPABILITY_SCORE_MAP = 1 << 0;
 const CAPABILITY_HIGHLIGHT_STATE = 1 << 1;
 const CAPABILITY_VOICE_STATE = 1 << 2;
@@ -119,7 +123,7 @@ const CLIENT_CAPABILITIES =
   CAPABILITY_INSTRUMENT_STATE |
   CAPABILITY_MIDI_DEVICE_LIST |
   CAPABILITY_MIDI_STATE |
-  CAPABILITY_EXPORT;
+  CAPABILITY_EXPORT | CAPABILITY_LIVE_EFFECTS;
 
 interface DecodedFrame {
   type: number;
@@ -157,6 +161,7 @@ export class SidScoreRuntimeServiceImpl
   @inject(PreferenceService)
   protected readonly preferenceService!: PreferenceService;
 
+  protected liveEffects = false;
   protected client: SidScoreRuntimeClient | undefined;
   protected serverProcess: ReturnType<typeof spawn> | undefined;
   protected socket: net.Socket | undefined;
@@ -222,13 +227,16 @@ export class SidScoreRuntimeServiceImpl
     }
 
     await this.ensureConnected(request.javaCommand);
+    if (request.effectsOnly && !this.liveEffects) {
+      throw new Error('Effects-only playback requires a SIDScore server with live effects support.');
+    }
     const requestId = this.nextRequestId(request.requestId);
     const payload = new PayloadWriter()
       .u32(requestId)
       .str(request.resourceUri)
       .str(sidScorePath)
       .u8(toSidModelId(request.sidModel))
-      .u8(0)
+      .u8(this.liveEffects ? (request.effectsOnly ? 2 : 1) : 0)
       .u8(0)
       .u8(0);
 
@@ -250,6 +258,7 @@ export class SidScoreRuntimeServiceImpl
     return {
       resourceUri: request.resourceUri,
       subtune,
+      liveEffects: this.liveEffects,
       songMetadata: await this.readSongMetadata(
         sidScorePath,
         request.sourceText,
@@ -362,6 +371,14 @@ export class SidScoreRuntimeServiceImpl
       FRAME_SCAN_MIDI_DEVICES,
       new PayloadWriter().u32(this.nextRequestId(request.requestId)).toBuffer()
     );
+  }
+
+  async controlEffect(scoreId: string, name: string, stop: boolean): Promise<void> {
+    if (!this.liveEffects) throw new Error('Server does not support live effects.');
+    const id = Buffer.alloc(8);
+    id.writeBigUInt64LE(BigInt(scoreId));
+    this.sendFrame(FRAME_CONTROL_EFFECT, new PayloadWriter()
+      .u32(this.nextRequestId()).bytes(id).bool8(stop).str(name).toBuffer());
   }
 
   async setMidiSettings(request: SidScoreMidiSettingsRequest): Promise<void> {
@@ -814,6 +831,27 @@ export class SidScoreRuntimeServiceImpl
           this.client?.onSidScorePlaybackState?.(event);
           break;
         }
+        case FRAME_EFFECT_CATALOG: {
+          const reader = new PayloadReader(frame.payload);
+          const scoreId = reader.u64();
+          const count = reader.u32();
+          const effects = [];
+          for (let i = 0; i < count; i++) {
+            effects.push({
+              tune: reader.u16(), name: reader.str(), voice: reader.u8(),
+              ticks: reader.u32(), priority: reader.u8(), retrigger: reader.str()
+            });
+          }
+          this.client?.onSidScoreEffectCatalog?.({ scoreId, effects });
+          break;
+        }
+        case FRAME_EFFECT_STATE: {
+          const reader = new PayloadReader(frame.payload);
+          this.client?.onSidScoreEffectState?.({
+            scoreId: reader.u64(), name: reader.str(), voice: reader.u8(), state: reader.str()
+          });
+          break;
+        }
         case FRAME_SCORE_MAP:
           this.client?.onSidScoreScoreMap?.(readScoreMap(frame.payload));
           break;
@@ -868,7 +906,7 @@ export class SidScoreRuntimeServiceImpl
   protected handleHelloAck(payload: Buffer): void {
     const reader = new PayloadReader(payload);
     const selectedVersion = reader.u16();
-    reader.u32();
+    this.liveEffects = Boolean(reader.u32() & CAPABILITY_LIVE_EFFECTS);
     const serverName = reader.str();
     if (selectedVersion !== SRAP_VERSION) {
       this.helloAckReject?.(
@@ -1384,6 +1422,9 @@ function withExtension(filePath: string, extension: string): string {
 
 function sidScoreFrameTypeName(type: number): string {
   switch (type) {
+    case FRAME_CONTROL_EFFECT: return 'CONTROL_EFFECT';
+    case FRAME_EFFECT_CATALOG: return 'EFFECT_CATALOG';
+    case FRAME_EFFECT_STATE: return 'EFFECT_STATE';
     case FRAME_HELLO:
       return 'HELLO';
     case FRAME_HELLO_ACK:

@@ -1,3 +1,4 @@
+import { Soundboard, type EffectCatalog, type EffectState } from '../common/sidscore-soundboard';
 import * as React from 'react';
 
 import {
@@ -183,6 +184,8 @@ export class SidScoreRuntimeContribution
   protected readonly decorationIdsByEditorUri = new Map<string, string[]>();
   protected readonly toolbarDidChangeEmitter = new Emitter<void>();
   readonly onDidChange = this.toolbarDidChangeEmitter.event;
+  protected readonly soundboard = new Soundboard();
+  protected playingResource?: URI;
   protected playbackState: SidScorePlaybackStateEvent['state'] = 'idle';
   protected playbackLabel = 'Idle';
   protected songMetadata: SidScoreSongMetadata | undefined;
@@ -251,6 +254,13 @@ export class SidScoreRuntimeContribution
 
   override registerCommands(commands: CommandRegistry): void {
     super.registerCommands(commands);
+    commands.registerCommand({
+      id: 'commodoreCommander.sidscore.soundboard',
+      category: 'Commodore Commander',
+      label: 'Open SIDScore Soundboard'
+    }, {
+      execute: async () => (await this.openWaveformView())?.showSoundboard()
+    });
     commands.registerCommand(SidScoreRuntimeCommands.PLAY, {
       execute: (resource?: unknown) => this.play(resource),
       isEnabled: (resource?: unknown) =>
@@ -357,6 +367,17 @@ export class SidScoreRuntimeContribution
     });
   }
 
+  onSidScoreEffectCatalog(event: EffectCatalog): void {
+    if (event.scoreId !== this.scorePlaybackScoreId) return;
+    this.soundboard.reset(event);
+    this.syncSubtuneToolbar();
+  }
+
+  onSidScoreEffectState(event: EffectState): void {
+    this.soundboard.receive(event);
+    this.syncSubtuneToolbar();
+  }
+
   onSidScorePlaybackState(event: SidScorePlaybackStateEvent): void {
     const scorePlaybackEvent = this.shouldHandleAsScorePlaybackStateEvent(event);
     this.syncInstrumentScorePlaybackState(event, scorePlaybackEvent);
@@ -364,8 +385,10 @@ export class SidScoreRuntimeContribution
       return;
     }
 
+    if (event.state !== 'playing' && event.state !== 'paused') this.soundboard.reset();
     this.playbackState = event.state;
-    this.playbackLabel = formatPlaybackLabel(event);
+    this.playbackLabel = this.soundboard.solo && event.state === 'playing'
+      ? 'SFX only' : formatPlaybackLabel(event);
     this.toolbarDidChangeEmitter.fire();
     const widget = this.tryGetWidget();
     widget?.setPlaybackLabel(this.playbackLabel);
@@ -391,7 +414,7 @@ export class SidScoreRuntimeContribution
   }
 
   onSidScoreHighlightState(event: SidScoreHighlightStateEvent): void {
-    this.applyHighlightState(event);
+    if (!this.soundboard.solo) this.applyHighlightState(event);
   }
 
   onSidScoreVoiceState(event: SidScoreVoiceStateEvent): void {
@@ -440,6 +463,7 @@ export class SidScoreRuntimeContribution
     this.songMetadata = undefined;
     this.scorePlaybackRequestId = undefined;
     this.scorePlaybackScoreId = undefined;
+    this.soundboard.reset();
     this.getInstrumentWidget()?.setScorePlaybackActive(false, false);
     this.toolbarDidChangeEmitter.fire();
     this.clearEditorHighlights();
@@ -449,7 +473,7 @@ export class SidScoreRuntimeContribution
     void this.updatePlayStatusBar();
   }
 
-  protected async play(resource?: unknown, subtune?: number): Promise<void> {
+  protected async play(resource?: unknown, subtune?: number, effectsOnly = false): Promise<void> {
     const resourceUri = this.getSidScoreResource(resource);
     if (!resourceUri) {
       this.messageService.warn('Select a .sidscore file before playing.');
@@ -468,6 +492,10 @@ export class SidScoreRuntimeContribution
       if (this.subtunes.some((entry) => entry.number === selectedSubtune)) {
         this.selectedSubtune = selectedSubtune;
       }
+      this.soundboard.reset();
+      this.soundboard.solo = effectsOnly;
+      this.clearEditorHighlights();
+      this.playingResource = resourceUri;
       this.playbackState = 'loading';
       this.playbackLabel = `loading subtune ${selectedSubtune}`;
       this.songMetadata = undefined;
@@ -483,12 +511,14 @@ export class SidScoreRuntimeContribution
       instrumentWidget?.setScorePlaybackActive(true, false);
       await instrumentWidget?.prepareMidiForScorePlayback();
       const result = await this.sidScoreRuntimeService.play({
+        effectsOnly,
         resourceUri: resourceUri.toString(),
         requestId,
         sidModel: instrumentWidget?.getSidModel(),
         subtune: selectedSubtune,
         ...(sourceText !== undefined ? { sourceText } : {})
       });
+      this.soundboard.supported = result.liveEffects;
       this.songMetadata = result.songMetadata;
       this.tryGetWidget()?.setSongMetadata(this.songMetadata);
       this.selectedSubtune = result.subtune;
@@ -655,6 +685,7 @@ export class SidScoreRuntimeContribution
     this.songMetadata = undefined;
     this.scorePlaybackRequestId = undefined;
     this.scorePlaybackScoreId = undefined;
+    this.soundboard.reset();
     this.getInstrumentWidget()?.setScorePlaybackActive(false);
     this.toolbarDidChangeEmitter.fire();
     this.clearEditorHighlights();
@@ -698,9 +729,39 @@ export class SidScoreRuntimeContribution
   }
 
   protected syncSubtuneToolbar(
-    _widget: SidScoreWaveformWidget | undefined = this.tryGetWidget()
+    widget: SidScoreWaveformWidget | undefined = this.tryGetWidget()
   ): void {
+    const resource = this.currentScoreResource ?? this.playingResource;
+    const matching = resource?.toString() === this.playingResource?.toString();
+    widget?.setSoundboard({
+      board: matching ? this.soundboard : new Soundboard(),
+      selected: this.selectedSubtune,
+      tunes: this.subtunes,
+      playing: matching && this.playbackState === 'playing',
+      select: tune => this.selectSubtune(tune),
+      play: solo => void this.play(resource, this.selectedSubtune, solo),
+      stop: () => void this.stop(),
+      control: (name, stop) => {
+        const id = this.soundboard.catalog?.scoreId;
+        if (matching && id && id === this.scorePlaybackScoreId) {
+          void this.sidScoreRuntimeService.controlEffect(id, name, stop)
+            .catch(error => this.messageService.error(toErrorMessage(error)));
+        }
+      },
+      reveal: name => void this.revealEffect(name)
+    });
     this.toolbarDidChangeEmitter.fire();
+  }
+
+  protected async revealEffect(name: string): Promise<void> {
+    if (!this.playingResource) return;
+    const { editor } = await this.editorManager.open(this.playingResource);
+    const line = editor.document.getText().split(/\r?\n/).findIndex(text =>
+      /^\s*EFFECT\s+([a-zA-Z_][a-zA-Z_0-9]*)/i.exec(text)?.[1] === name);
+    if (line >= 0) {
+      editor.cursor = { line, character: 0 };
+      editor.revealPosition(editor.cursor);
+    }
   }
 
   protected syncInstrumentScorePlaybackState(

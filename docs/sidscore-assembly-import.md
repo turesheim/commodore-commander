@@ -62,7 +62,7 @@ Call `play` once per video frame for the score's `SYSTEM` setting; preserve A,
 X, and Y around an IRQ call. The module uses SID `$d400-$d418` and zero-page
 `$fb-$fc` during calls.
 
-SIDScore 0.8.0 shares effect voice ownership across all tunes. Fixed-voice and
+SIDScore 0.9.0 shares effect voice ownership across all tunes. Fixed-voice and
 `VOICE ANY` effects use common priority/retrigger rules. Music continues its
 timeline under an effect; its current SID voice state is restored when the
 effect completes. Effect timelines longer than 4096 frames fail export with a

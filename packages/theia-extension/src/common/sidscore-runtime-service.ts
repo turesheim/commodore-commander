@@ -1,3 +1,4 @@
+import type { EffectCatalog, EffectState } from './sidscore-soundboard';
 import type { RpcServer } from '@theia/core/lib/common/messaging/proxy-factory';
 import type {
   SidScoreSongMetadata
@@ -16,6 +17,7 @@ export const SidScoreRuntimeService = Symbol('SidScoreRuntimeService');
 export type SidScoreSidModel = '6581' | '8580';
 
 export interface SidScorePlayRequest {
+  effectsOnly?: boolean;
   resourceUri: string;
   sourceText?: string;
   requestId?: number;
@@ -25,6 +27,7 @@ export interface SidScorePlayRequest {
 }
 
 export interface SidScorePlayResult {
+  liveEffects?: boolean;
   resourceUri: string;
   subtune: number;
   songMetadata?: SidScoreSongMetadata;
@@ -300,6 +303,8 @@ export interface SidScoreServerStoppedEvent {
 }
 
 export interface SidScoreRuntimeClient {
+  onSidScoreEffectCatalog?(event: EffectCatalog): void;
+  onSidScoreEffectState?(event: EffectState): void;
   onSidScorePlaybackState?(event: SidScorePlaybackStateEvent): void;
   onSidScoreScoreMap?(event: SidScoreScoreMapEvent): void;
   onSidScoreHighlightState?(event: SidScoreHighlightStateEvent): void;
@@ -325,5 +330,6 @@ export interface SidScoreRuntimeService
   setInstrument(request: SidScoreSetInstrumentRequest): Promise<void>;
   resetInstrument(request: SidScoreResetInstrumentRequest): Promise<void>;
   scanMidiDevices(request?: SidScoreScanMidiDevicesRequest): Promise<void>;
+  controlEffect(scoreId: string, name: string, stop: boolean): Promise<void>;
   setMidiSettings(request: SidScoreMidiSettingsRequest): Promise<void>;
 }

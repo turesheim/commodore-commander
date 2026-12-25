@@ -1,3 +1,4 @@
+import { SoundboardView, type SoundboardControls } from './sidscore-soundboard-view';
 import * as React from 'react';
 
 import { codicon, ReactWidget } from '@theia/core/lib/browser';
@@ -39,7 +40,7 @@ const SCOPE_TRIGGER = 'rgba(214, 205, 182, 0.42)';
 const SCOPE_WIDTH = 1000;
 const SCOPE_HEIGHT = 140;
 
-type SidScoreVisualisationMode = 'waveform' | 'spectrogram';
+type SidScoreVisualisationMode = 'waveform' | 'spectrogram' | 'soundboard';
 
 interface CachedSidScoreSpectrogram {
   readonly revision: number;
@@ -49,6 +50,17 @@ interface CachedSidScoreSpectrogram {
 
 @injectable()
 export class SidScoreWaveformWidget extends ReactWidget {
+  protected controls?: SoundboardControls;
+
+  setSoundboard(controls: SoundboardControls): void {
+    this.controls = controls;
+    this.update();
+  }
+
+  showSoundboard(): void {
+    this.setVisualisationMode('soundboard');
+  }
+
   protected voiceState: SidScoreVoiceStateEvent | undefined;
   protected scopeBuckets: SidScoreScopeBucketsEvent | undefined;
   protected songMetadata: SidScoreSongMetadata | undefined;
@@ -128,6 +140,12 @@ export class SidScoreWaveformWidget extends ReactWidget {
 
   protected render(): React.ReactNode {
     const songDetails = this.renderSongDetails();
+    if (this.visualisationMode === 'soundboard' && this.controls) {
+      return <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        {this.renderTransport(songDetails)}
+        <SoundboardView {...this.controls} />
+      </div>;
+    }
     const snapshots = this.scopeSnapshots();
     const scopeDisplay = this.visualisationMode === 'waveform'
       ? createSidScoreScopeDisplay(
@@ -233,7 +251,7 @@ export class SidScoreWaveformWidget extends ReactWidget {
             className='cc-sidscore-scope-segment'
             role='group'
           >
-            {(['waveform', 'spectrogram'] as const).map((mode) => (
+            {(['waveform', 'spectrogram', 'soundboard'] as const).map((mode) => (
               <button
                 aria-pressed={this.visualisationMode === mode}
                 className={`theia-button ${
@@ -244,11 +262,12 @@ export class SidScoreWaveformWidget extends ReactWidget {
                 title={
                   mode === 'waveform'
                     ? 'Show each voice as amplitude over time.'
+                    : mode === 'soundboard' ? 'Trigger sound effects over music'
                     : 'Show how frequency energy changes over time for each voice; colour represents level in dBFS.'
                 }
                 type='button'
               >
-                {mode === 'waveform' ? 'Waveform' : 'Spectrogram'}
+                {mode === 'waveform' ? 'Waveform' : mode === 'soundboard' ? 'Soundboard' : 'Spectrogram'}
               </button>
             ))}
           </div>
@@ -301,7 +320,7 @@ export class SidScoreWaveformWidget extends ReactWidget {
                 ))}
               </div>
             </>
-          ) : this.renderSpectrogramLegend()}
+          ) : this.visualisationMode === 'spectrogram' && this.renderSpectrogramLegend()}
         </div>
       </div>
     );

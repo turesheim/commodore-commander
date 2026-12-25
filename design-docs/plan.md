@@ -53,7 +53,7 @@ Existing 1.0 feature commitments remain visible: SIDScore language reference and
 editor assistance (#67), simple BASIC editing/running (#19/#15), and numeric
 conversion hover (#52). Complete them or explicitly revise scope before tagging;
 they have not been silently deferred. Kick Assembler directive help (#16) is
-implemented. SIDScore 0.8.0 syntax, outline, external playback and export
+implemented. SIDScore 0.9.0 syntax, outline, external playback and export
 integration already exist; language intelligence and broader workflow validation
 remain work. SIDScore behavior/JAR changes must include sibling `../SIDScore`
 source, or explicitly report its absence.

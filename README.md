@@ -71,6 +71,14 @@ export to ASM, PRG, SID, and WAV. Playback fidelity is improved by aligning the
 built-in `sidscore` driver with the timing of the real-time player while keeping
 the exported result compatible with PSID players such as VICE and VSID.
 
+### SIDScore soundboard
+
+Open a score and choose **Soundboard** in the SIDScore panel. Play a tune
+and trigger named effects with the pads or keys 1–9 while the panel has focus.
+Choose **SFX only** to audition effects without music. Try tune 10 in
+[Ricochet](example-workspace/music/games/Ricochet.sidscore) to hear how
+effects share three voices with a looping tune.
+
 ### SIDScore voice visualiser
 
 The voice visualiser receives ordered audio samples from the SIDScore real-time
