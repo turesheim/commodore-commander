@@ -1,5 +1,6 @@
 import {
     resolveViceCommand,
+    withViceConfig,
     ViceStandaloneProcess,
     ViceFrameTransport,
     ViceEmbeddedStdoutDecoder,
@@ -10,6 +11,7 @@ import {
 } from '@commodore-commander/vice-runtime';
 import type * as http from 'node:http';
 import type * as https from 'node:https';
+import path from 'node:path';
 
 import type { Disposable } from '@theia/core/lib/common/disposable';
 import { ILogger } from '@theia/core/lib/common/logger';
@@ -249,15 +251,17 @@ export class CommodoreViceEmbedServiceImpl
             ...(machine ? createViceArgs(machine.profile, machine.launch) : []),
             ...(request.args ?? [])
         ]);
-        const args = [
+        const args = withViceConfig([
             EMBED_FLAG,
             EMBED_FRAME_PORT_FLAG,
             String(framePort),
             EMBED_COMMAND_FD_FLAG,
             String(EMBED_COMMAND_FD),
-            ...viceArgs,
-            ...(request.program ? [request.program] : [])
-        ];
+            ...viceArgs
+        ], request.program ? path.resolve(request.cwd ?? process.cwd(), request.program) : undefined);
+        if (request.program) {
+            args.push(request.program);
+        }
 
         return {
             command,
