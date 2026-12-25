@@ -151,7 +151,6 @@ export function createViceProcessArgs(
       ? [VICE_EMBED_MOUSE_GRAB_FLAG]
       : []),
     ...options.viceArgs,
-    ...configArgs(options.program, options.viceArgs),
     ...(options.embed
       ? [
           VICE_EMBED_KEYMAP_INDEX_FLAG,
@@ -178,8 +177,7 @@ export function createViceProcessArgs(
     }
   }
 
-  args.push(options.program);
-  return args;
+  return [...withViceConfig(args, options.program), options.program];
 }
 
 export async function assertReadable(
@@ -218,12 +216,31 @@ function hasOptionWithValue(
   return viceArgs.includes(option);
 }
 
-function configArgs(program: string, viceArgs: readonly string[]): string[] {
-  if (viceArgs.includes('-config')) {
-    return [];
+// VICE 3.10 only reads -config in the initial option scan. After an ordinary
+// option (even -mouse), it accepts the flag but silently ignores the file.
+export function withViceConfig(args: readonly string[], program?: string): string[] {
+  const early: string[] = [];
+  const remaining: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '-config' || arg === '--config') {
+      if (i + 1 >= args.length) {
+        throw new Error(`${arg} requires a VICE configuration file path.`);
+      }
+      early.push(arg, args[++i]);
+    } else if (arg === '-default' || arg === '--default') {
+      early.push(arg);
+    } else {
+      remaining.push(arg);
+    }
   }
-  const viceConfig = findViceConfig(path.dirname(program));
-  return viceConfig ? ['-config', viceConfig] : [];
+  if (!early.length && program) {
+    const file = findViceConfig(path.dirname(program));
+    if (file) {
+      early.push('-config', file);
+    }
+  }
+  return [...early, ...remaining];
 }
 
 function findViceConfig(directory: string): string | undefined {

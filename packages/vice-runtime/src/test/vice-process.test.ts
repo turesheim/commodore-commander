@@ -8,6 +8,7 @@ import { test } from 'node:test';
 
 import {
   createViceProcessArgs,
+  withViceConfig,
   launchViceProcess,
   resolveViceCommand,
   terminateViceProcess
@@ -186,20 +187,51 @@ test('createViceProcessArgs pins embedded keyboard mapping after config files', 
   });
 
   assert.deepEqual(args, [
+    '-config',
+    '/workspace/vice.ini',
     '-cc-embed',
     '-cc-frame-port',
     '6510',
     '-cc-command-fd',
     String(VICE_EMBED_COMMAND_FD),
     '-mouse',
-    '-config',
-    '/workspace/vice.ini',
     '-keymap',
     '0',
     '-keyboardmapping',
     '0',
     '/workspace/out/main.prg'
   ]);
+});
+
+test('VICE reads the closest vice.ini before profile and embedded options', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'vice config-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const out = path.join(root, 'out');
+  await mkdir(out);
+  const program = path.join(out, 'itema.prg');
+  const config = path.join(out, 'vice.ini');
+  await writeFile(path.join(root, 'vice.ini'), '[C64SC]\n');
+  await writeFile(config, '[C64SC]\nJoyPort1Device=2\n');
+  for (const embed of [false, true]) {
+    const args = createViceProcessArgs({
+      program, embed, viceArgs: ['-VICIIglfilter', '0', '-model', 'c64']
+    });
+    assert.deepEqual(args.slice(0, 2), ['-config', config]);
+    assert.equal(args[args.length - 1], program);
+  }
+  const explicit = path.join(root, 'custom.ini');
+  for (const flag of ['-config', '--config']) {
+    const args = createViceProcessArgs({ program, viceArgs: ['-model', 'c64', flag, explicit] });
+    assert.deepEqual(args, [flag, explicit, '-model', 'c64', program]);
+  }
+  assert.deepEqual(createViceProcessArgs({ program, viceArgs: ['-default'] }), ['-default', program]);
+});
+
+test('standalone VICE honors explicit config without assuming a program directory', () => {
+  assert.deepEqual(withViceConfig(['-mouse', '-config', 'custom.ini']),
+    ['-config', 'custom.ini', '-mouse']);
+  assert.deepEqual(withViceConfig(['-mouse']), ['-mouse']);
+  assert.throws(() => withViceConfig(['-config']), /requires a VICE configuration file/u);
 });
 
 test('createViceProcessArgs does not duplicate an explicit embedded transport flag', () => {

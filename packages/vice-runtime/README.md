@@ -22,6 +22,12 @@ as an external process. It has no Theia, language-support, or DAP dependency.
 - separate embedded stdout text/JSON lines and fallback binary records
 - encode CCV1 JSON commands and parse the shared event envelope
 
+For a program launch, the runtime looks for the nearest `vice.ini` starting in
+the program directory and walking up its parents. An explicit `-config` or
+`-default` skips discovery. VICE 3.10 reads these options only during its
+initial scan, so they precede machine and embedded options. Later command-line
+settings can still override individual file settings.
+
 Resource discovery requires the caller's `runtimeDirectory`. The Theia wrapper
 passes its own backend directory so bundled assets remain relative to the
 extension, rather than moving with this package. The wrapper also supplies the
