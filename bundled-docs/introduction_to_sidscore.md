@@ -76,6 +76,22 @@ the call. The example repeats the answer twice and plays the echo an octave
 higher. Names are case-sensitive and local to the default tune or one `TUNE`
 block. Forward references work. Recursive calls are errors.
 
+## Exporting a score
+
+Right-click a single `.sidscore` file in Explorer and choose **Export SIDScore**
+to export it without opening it. For an open score, choose **Export...** on the editor tab bar
+or **File → Export SIDScore**. You can also search for **Export SIDScore**
+in the Command Palette.
+
+- **ASM** and **PRG** export the complete score, including declared subtunes.
+- **SID (PSID)** and **WAV** export the subtune selected in the SIDScore panel
+  or the score’s default subtune if the panel is showing another file.
+
+Export uses the current editor text, including unsaved edits. It writes beside
+the source file using the same base name, replacing any existing output of
+that format. For example, exporting `Ricochet.sidscore` as WAV writes
+`Ricochet.wav`.
+
 ## Testing sound effects over music
 
 Open a `.sidscore` file and select **Soundboard** in the SIDScore panel.
