@@ -1,11 +1,20 @@
-import type { MachineCommand, UltimateInfo } from '@commodore-commander/ultimate-runtime';
+import type { DeviceEntry, UltimateDrive, MachineCommand, UltimateInfo } from '@commodore-commander/ultimate-runtime';
 
 export const UltimateServicePath = '/services/commodore-commander/ultimate';
 export const UltimateService = Symbol('UltimateService');
 
 export type UltimateProfile = { id: string; name: string; host: string };
 
+export type DiskSource = { localUri: string } | { devicePath: string };
+
 export interface UltimateService {
+  drives(host: string): Promise<UltimateDrive[]>;
+  mount(host: string, drive: UltimateDrive, source: DiskSource): Promise<void>;
+  eject(host: string, drive: UltimateDrive): Promise<void>;
+  listStorage(host: string, folder: string): Promise<DeviceEntry[]>;
+  uploadFile(host: string, folder: string, localUri: string, overwrite: boolean, token: string): Promise<void>;
+  uploadProgress(token: string): Promise<number | undefined>;
+  cancelUpload(token: string): Promise<void>;
   validateHost(host: string): Promise<string>;
   setPassword(host: string, password: string): Promise<void>;
   info(host: string, password?: string): Promise<UltimateInfo>;

@@ -153,3 +153,42 @@ device accepted the command. Commander does not monitor CPU execution.
 An unsupported endpoint disables that control for the session until a
 refresh detects changed firmware or API version. If the connection drops,
 check the device before trying again. Refresh never repeats a command.
+
+### Drives and storage
+
+Open **Run → C64 Ultimate → Show Devices** and expand **Drives and storage**
+under the intended machine. **Check drives** reads drives A and B using
+the Ultimate REST service. Select an enabled drive by its letter and IEC
+bus number. If a drive is disabled, enable it on the Ultimate and refresh.
+
+- **Mount local D64** sends a disk image from this computer directly to
+  the selected drive. It does not make a permanent copy in device storage.
+- **Browse device** lists the root of the Ultimate file system. Open a
+  directory to load its contents. Use **Up** to return to its parent.
+  **Mount** beside a D64 uses the file at the displayed device path.
+- **Eject** removes the mounted disk. Before ejecting or replacing a disk,
+  check the current image in the confirmation prompt. Save any pending
+  changes first. If someone changes the disk during confirmation, refresh
+  the drives and try again.
+
+Commander mounts D64 files **read-only**. Disk writes from the C64 will
+report write protection. Use a compatible drive and a complete 35-, 40-
+or 42-track D64 with or without error bytes. Other formats can be stored
+on the device but cannot be mounted here.
+
+Browsing, uploading and checking remote images require the Ultimate FTP
+server on port 21. FTP uses the saved network password and sends passwords
+and data unencrypted. Only use it on a trusted network. A successful REST
+connection test does not check FTP.
+
+To copy a build output, browse to a writable device directory, choose
+**Upload local file** and select a nonempty file up to 16 MiB. Check both
+paths before confirming. Replacing an existing file requires **Overwrite**.
+The progress bar shows the transfer. Cancel before the final rename to
+leave the destination unchanged. Commander verifies the temporary file's
+size before renaming it. Uploading never mounts a disk automatically.
+
+If a transfer fails, check the FTP service, password, free space and write
+protection. Refresh the folder before retrying. A lost connection can leave
+a temporary `.part` file or a `.bak` copy of the original. Check the final
+file and keep the backup until you have verified the replacement.
