@@ -29,6 +29,7 @@ import {
 import {
   CommodoreViceLaunchConfigurationContribution
 } from './commodore-vice-launch-configuration-contribution';
+import { UltimateContribution } from './ultimate-contribution';
 
 const PRG_DISASSEMBLY_SCHEME = 'cc-prg-disassembly';
 
@@ -40,6 +41,11 @@ export namespace CommodorePrgCommands {
     category: 'Commodore Commander',
     label: 'Run PRG',
     iconClass: 'codicon codicon-play'
+  };
+  export const ULTIMATE: Command = {
+    id: 'commodoreCommander.prg.ultimate',
+    category: 'Commodore Commander',
+    label: 'Run on C64 Ultimate…'
   };
   export const DEBUG: Command = {
     id: 'commodoreCommander.prg.debug',
@@ -62,6 +68,9 @@ export class CommodorePrgContribution
   readonly id = 'commodore-prg-opener';
   readonly label = 'Commodore PRG';
   readonly iconClass = 'codicon codicon-file-binary';
+
+  @inject(UltimateContribution)
+  protected readonly ultimate!: UltimateContribution;
 
   @inject(CommodorePrgService)
   protected readonly prgService!: CommodorePrgServiceProxy;
@@ -109,6 +118,14 @@ export class CommodorePrgContribution
       isEnabled: (resource?: unknown) => Boolean(this.getPrgResource(resource)),
       isVisible: (resource?: unknown) => Boolean(this.getPrgResource(resource))
     });
+    commands.registerCommand(CommodorePrgCommands.ULTIMATE, {
+      execute: (resource?: unknown) => {
+        const uri = this.getPrgResource(resource);
+        return uri && this.ultimate.runPrg(uri);
+      },
+      isEnabled: (resource?: unknown) => Boolean(this.getPrgResource(resource)),
+      isVisible: (resource?: unknown) => Boolean(this.getPrgResource(resource))
+    });
     commands.registerCommand(CommodorePrgCommands.DEBUG, {
       execute: (resource?: unknown) => this.debugPrg(resource),
       isEnabled: (resource?: unknown) => Boolean(this.getPrgResource(resource)),
@@ -122,6 +139,11 @@ export class CommodorePrgContribution
   }
 
   registerMenus(menus: MenuModelRegistry): void {
+    menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
+      commandId: CommodorePrgCommands.ULTIMATE.id,
+      label: CommodorePrgCommands.ULTIMATE.label,
+      order: '1_prg_ultimate'
+    });
     menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
       commandId: CommodorePrgCommands.RUN.id,
       label: CommodorePrgCommands.RUN.label,
