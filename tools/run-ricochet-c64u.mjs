@@ -15,7 +15,7 @@ function build() {
     const prg = join(temp, 'Ricochet.prg');
     execFileSync('java', [
       '-Dsidscore.kickass.jar=' + join(root, 'resources/KickAss.jar'),
-      '-jar', join(root, 'resources/sidscore-cli-0.9.0.jar'),
+      '-jar', join(root, 'resources/sidscore-cli-0.10.0.jar'),
       join(games, 'Ricochet.sidscore'), '--no-play', '--prg', prg
     ], { cwd: root, stdio: 'inherit' });
     const bytes = readFileSync(prg);

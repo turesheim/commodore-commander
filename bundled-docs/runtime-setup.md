@@ -40,7 +40,7 @@ instructions before the IDE can open; Java and VICE setup follow below.
 ## Java
 
 Install Java **21 or newer** for the complete tool workflow. Java is currently
-an external prerequisite; the product bundles Kick Assembler and SIDScore 0.9.0
+an external prerequisite; the product bundles Kick Assembler and SIDScore 0.10.0
 JARs, not a Java runtime.
 
 In Settings, set `commodoreCommander.tools.javaRuntime` to the Java executable

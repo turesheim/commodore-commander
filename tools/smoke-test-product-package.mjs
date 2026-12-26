@@ -13,7 +13,7 @@ import { smokeTestVice } from './smoke-test-vice.mjs';
 import { smokeTestProductUi } from './smoke-test-product-ui.mjs';
 
 const productName = 'Commodore Commander';
-const sidScoreCliJar = 'sidscore-cli-0.9.0.jar';
+const sidScoreCliJar = 'sidscore-cli-0.10.0.jar';
 const sidScorePluginJar = 'sidscore-kickass-plugin.jar';
 const sidScoreMainClass = 'net/resheim/sidscore/SIDScoreCLI.class';
 const sidScoreModuleExporterClass = 'net/resheim/sidscore/export/SIDScoreModuleExporter.class';
