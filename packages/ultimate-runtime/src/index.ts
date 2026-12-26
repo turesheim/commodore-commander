@@ -132,7 +132,42 @@ export class UltimateClient {
     await this.request(path, body);
   }
 
-  private async request(path: string, body?: FormData, method = body ? 'POST' : 'GET'): Promise<Record<string, unknown>> {
+  async readMemory(address: number, length: number): Promise<number[]> {
+    if (!Number.isInteger(address) || address < 0 || address > 0xffff ||
+        !Number.isInteger(length) || length < 1 || length > 4096 || address + length > 0x10000) {
+      throw new Error('Read 1–4096 bytes within $0000–$FFFF.');
+    }
+    const hex = address.toString(16).padStart(4, '0');
+    const { response, signal } = await this.response(`machine:readmem?address=${hex}&length=${length}`);
+    if (response.status !== 200 || !response.body ||
+        !/^application\/octet-stream(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+      await response.body?.cancel();
+      throw new Error('Expected a binary Ultimate memory response.');
+    }
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (offset + value.length > length) {
+          await reader.cancel();
+          throw new Error('Oversized response.');
+        }
+        bytes.set(value, offset);
+        offset += value.length;
+      }
+    } catch {
+      throw new Error(signal.aborted ? 'Memory read timed out.' : 'Invalid or interrupted memory read.');
+    } finally {
+      reader.releaseLock();
+    }
+    if (offset !== length) throw new Error(`Incomplete memory read. Expected ${length} bytes, received ${offset}.`);
+    return Array.from(bytes);
+  }
+
+  private async response(path: string, body?: FormData, method = body ? 'POST' : 'GET') {
     const signal = AbortSignal.timeout(this.timeoutMs);
     const unknown = method !== 'GET' ? ' Execution status unknown. Check the device before retrying.' : '';
     let response: Response;
@@ -150,6 +185,11 @@ export class UltimateClient {
       if ([404, 405, 501].includes(response.status)) throw new UnsupportedOperation('Incompatible device or unsupported Ultimate API operation.');
       throw new Error(`Ultimate returned HTTP ${response.status}.` + unknown);
     }
+    return { response, signal, unknown };
+  }
+
+  private async request(path: string, body?: FormData, method?: string): Promise<Record<string, unknown>> {
+    const { response, signal, unknown } = await this.response(path, body, method);
     const result = await response.json().catch(() => undefined) as Record<string, unknown> | undefined;
     if (!Array.isArray(result?.errors) || !result.errors.every(e => typeof e === 'string')) {
       throw new Error((signal.aborted ? 'Connection timed out.' : 'Invalid Ultimate API response.') + unknown);

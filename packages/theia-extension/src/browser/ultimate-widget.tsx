@@ -7,6 +7,7 @@ import URI from '@theia/core/lib/common/uri';
 import { inject, injectable, postConstruct } from '@theia/core/shared/inversify';
 import { FileDialogService } from '@theia/filesystem/lib/browser';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
+import { UltimateMemoryPanel } from './ultimate-memory-panel';
 import { UltimateStoragePanel } from './ultimate-storage-panel';
 import { UltimateService, type UltimateProfile } from '../common/ultimate-service';
 import { DEVICES, UltimateContribution } from './ultimate-contribution';
@@ -89,6 +90,7 @@ export class UltimateWidget extends ReactWidget {
       </div>
       {!session.current && !session.busy && <div>Refresh to enable machine controls.</div>}
       {session.unsupported.size > 0 && <div>Unsupported by this device · {[...session.unsupported].join(', ')}</div>}
+      <UltimateMemoryPanel key={'memory:' + device.host} host={device.host} service={this.service} dialogs={this.dialogs} />
       <UltimateStoragePanel key={device.host} device={device} service={this.service} dialogs={this.dialogs} />
     </section>;
   }

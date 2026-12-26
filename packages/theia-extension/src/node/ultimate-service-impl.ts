@@ -2,6 +2,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkD64, devicePath, UltimateStorage, type UltimateDrive, deviceHost, sidSongs, UltimateClient, UnsupportedOperation, type MachineCommand } from '@commodore-commander/ultimate-runtime';
+import { loadKickAssemblerDebugInfo } from '@commodore-commander/debug-adapter';
+import { resolveMemoryAddress, type MemorySnapshot } from '../common/ultimate-memory';
 import { KeyStoreService } from '@theia/core/lib/common/key-store';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import type { DiskSource, UltimateService } from '../common/ultimate-service';
@@ -63,6 +65,20 @@ export class UltimateServiceImpl implements UltimateService {
 
   async cancelUpload(token: string): Promise<void> {
     this.transfers.get(token)?.controller.abort();
+  }
+
+  async readMemory(host: string, expression: string, length: number, debugUri?: string): Promise<MemorySnapshot> {
+    let debug;
+    if (debugUri) {
+      const path = fileURLToPath(debugUri);
+      if (extname(path).toLowerCase() !== '.dbg') throw new Error('Choose a KickAssembler .dbg file.');
+      debug = await loadKickAssemblerDebugInfo(path).catch(() => {
+        throw new Error(`Cannot read ${path}. Rebuild with debugDump enabled or choose another .dbg file.`);
+      });
+    }
+    const resolved = resolveMemoryAddress(expression, debug);
+    const bytes = await (await this.#client(host)).readMemory(resolved.address, length);
+    return { ...resolved, bytes, captured: Date.now() };
   }
 
   async drives(host: string) {

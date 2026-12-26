@@ -1,3 +1,4 @@
+import type { MemorySnapshot } from './ultimate-memory';
 import type { DeviceEntry, UltimateDrive, MachineCommand, UltimateInfo } from '@commodore-commander/ultimate-runtime';
 
 export const UltimateServicePath = '/services/commodore-commander/ultimate';
@@ -8,6 +9,7 @@ export type UltimateProfile = { id: string; name: string; host: string };
 export type DiskSource = { localUri: string } | { devicePath: string };
 
 export interface UltimateService {
+  readMemory(host: string, expression: string, length: number, debugUri?: string): Promise<MemorySnapshot>;
   drives(host: string): Promise<UltimateDrive[]>;
   mount(host: string, drive: UltimateDrive, source: DiskSource): Promise<void>;
   eject(host: string, drive: UltimateDrive): Promise<void>;
