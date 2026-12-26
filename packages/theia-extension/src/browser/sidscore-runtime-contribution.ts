@@ -124,6 +124,12 @@ export namespace SidScoreRuntimeCommands {
     label: 'Export SIDScore as ASM',
     iconClass: 'codicon codicon-export'
   };
+  export const EXPORT_MODULE: Command = {
+    id: 'commodoreCommander.sidscore.exportModule',
+    category: 'Commodore Commander',
+    label: 'Export SIDScore as ASM Include',
+    iconClass: 'codicon codicon-export'
+  };
   export const EXPORT_PRG: Command = {
     id: 'commodoreCommander.sidscore.exportPrg',
     category: 'Commodore Commander',
@@ -146,6 +152,7 @@ export namespace SidScoreRuntimeCommands {
 
 const scoreExports = [
   { command: SidScoreRuntimeCommands.EXPORT_ASM, format: 'asm', label: 'ASM' },
+  { command: SidScoreRuntimeCommands.EXPORT_MODULE, format: 'module', label: 'ASM Include' },
   { command: SidScoreRuntimeCommands.EXPORT_PRG, format: 'prg', label: 'PRG' },
   { command: SidScoreRuntimeCommands.EXPORT_SID, format: 'sid', label: 'SID (PSID)' },
   { command: SidScoreRuntimeCommands.EXPORT_WAV, format: 'wav', label: 'WAV' }
@@ -1205,7 +1212,7 @@ function toSidScoreExportOutputUri(
   format: SidScoreExportFormat
 ): URI {
   return resourceUri.withPath(
-    resourceUri.path.dir.join(`${resourceUri.path.name}.${format}`)
+    resourceUri.path.dir.join(`${resourceUri.path.name}.${format === 'module' ? 'module.asm' : format}`)
   );
 }
 

@@ -84,7 +84,14 @@ or **File → Export SIDScore**. You can also search for **Export SIDScore**
 in the Command Palette.
 
 - **ASM** and **PRG** export the complete score, including declared subtunes.
-- **SID (PSID)** and **WAV** export the subtune selected in the SIDScore panel
+- **ASM Include** writes a relocatable KickAssembler module such as
+  `Ricochet.module.asm`. Import it at a free address using
+  `#import "Ricochet.module.asm"`. Load A with the one-based tune number
+  and call `jsr Score.init`. Call `jsr Score.play` once per video frame from
+  your own IRQ. Reserve zero-page `$fb–$fc` during calls. Trigger an effect
+  with a call such as `jsr Score.tune5.effect_Launch`.
+- **SID (PSID)** exports all tunes and starts on the selected subtune.
+- **WAV** exports the subtune selected in the SIDScore panel
   or the score’s default subtune if the panel is showing another file.
 
 Export uses the current editor text, including unsaved edits. It writes beside
