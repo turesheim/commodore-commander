@@ -41,8 +41,16 @@ export default new ContainerModule((bind) => {
   ).inSingletonScope();
   bind(CommodorePrgServiceImpl).toSelf().inSingletonScope();
   bind(KickAssemblerBuildServiceImpl).toSelf().inSingletonScope();
-  bind(SidScoreRuntimeServiceImpl).toSelf().inSingletonScope();
-  bind(BackendApplicationContribution).toService(SidScoreRuntimeServiceImpl);
+  // Each window owns its SRAP player, callback target and telemetry queue.
+  // Only the shutdown hook is shared across frontend connections.
+  const players = new Set<SidScoreRuntimeServiceImpl>();
+  bind(SidScoreRuntimeServiceImpl).toSelf().inTransientScope();
+  bind(BackendApplicationContribution).toConstantValue({
+    onStop: () => {
+      for (const player of players) player.dispose();
+      players.clear();
+    }
+  });
   bind(CommodoreViceEmbedServiceImpl).toSelf().inSingletonScope();
   bind(BackendApplicationContribution).toService(CommodoreViceEmbedServiceImpl);
   bind(CommodoreViceDebugAdapterContribution).toSelf().inSingletonScope();
@@ -88,7 +96,8 @@ export default new ContainerModule((bind) => {
         SidScoreRuntimeServicePath,
         (client) => {
           const service = context.container.get(SidScoreRuntimeServiceImpl);
-          service.setClient(client);
+          players.add(service);
+          service.setClient(client, () => players.delete(service));
           return service;
         }
       )
