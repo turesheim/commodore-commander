@@ -6,13 +6,14 @@ The Electron application lives in `applications/electron`.
 | Package | Responsibility |
 | --- | --- |
 | `language-support` | Documents, includes, symbols, editor services, machine profiles, reference data, and build planning. No Theia dependency. |
+| `ultimate-runtime` | C64 Ultimate REST client for device information and PRG uploads. Independent of Theia and VICE. |
 | `vice-runtime` | VICE resource/executable discovery, launch flags, external process lifecycle, standalone embedded process ownership, native frame parsing/transport, embedded stdout framing, and the CCV1 JSON wire codec. No Theia or DAP dependency. |
 | `debug-adapter` | DAP sessions, VICE binary monitor connections, breakpoints, source mapping, stack reconstruction, and disassembly. Uses `vice-runtime` for process lifecycle. |
 | `theia-extension` | Theia commands, views, editors, preferences, build execution, and integration with the debug adapter and runtime. |
 | `core` | Preserved Java debug-info models/parser and numeric utilities. Outside the npm product build. |
 
 Build the product from the repository root with `npm run theia:build`. The
-build order is language support, VICE runtime, debug adapter, Theia extension,
+build order is language support, VICE runtime, debug adapter, Ultimate runtime, Theia extension,
 and Electron frontend/backend bundling. The debug adapter's standalone build
 also builds its runtime dependency, including in the focused VICE CI lane.
 

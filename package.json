@@ -27,6 +27,7 @@
     "applications/electron",
     "packages/language-support",
     "packages/vice-runtime",
+    "packages/ultimate-runtime",
     "packages/debug-adapter",
     "packages/theia-extension"
   ]

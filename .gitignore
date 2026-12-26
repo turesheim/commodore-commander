@@ -27,5 +27,7 @@ target
 /example-workspace/out
 /tools/vice-embed/build/
 /tools/vice-embed/dist/
+/packages/ultimate-runtime/lib/
+/packages/ultimate-runtime/node_modules/
 /packages/vice-runtime/lib/
 /packages/vice-runtime/node_modules/

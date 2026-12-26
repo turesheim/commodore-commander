@@ -127,6 +127,8 @@ import {
   installDebugSourceBreakpointTogglePatch
 } from './commodore-vice-debug-source-breakpoint-patch';
 import { CommodoreCommanderWelcomeContribution } from './commodore-commander-welcome-contribution';
+import { UltimateService, UltimateServicePath } from '../common/ultimate-service';
+import { UltimateContribution, ultimatePreferences } from './ultimate-contribution';
 import { RuntimeSetupService, RuntimeSetupServicePath } from '../common/runtime-setup-service';
 import { RuntimeSetupContribution } from './runtime-setup-contribution';
 import { ViceMemoryContribution } from './vice-memory-contribution';
@@ -205,6 +207,12 @@ const commodoreCommanderToolbarDefaults: typeof ToolbarDefaults = () => {
 };
 
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
+  bind(PreferenceContribution).toConstantValue(ultimatePreferences);
+  bind(UltimateService).toDynamicValue(context =>
+    WebSocketConnectionProvider.createProxy(context.container, UltimateServicePath)
+  ).inSingletonScope();
+  bind(UltimateContribution).toSelf().inSingletonScope();
+  bind(CommandContribution).toService(UltimateContribution);
   bind(RuntimeSetupService).toDynamicValue(context =>
     WebSocketConnectionProvider.createProxy(context.container, RuntimeSetupServicePath)
   ).inSingletonScope();

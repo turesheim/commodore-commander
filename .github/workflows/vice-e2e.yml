@@ -10,6 +10,7 @@ on:
       - "applications/electron/**"
       - "packages/debug-adapter/**"
       - "packages/vice-runtime/**"
+      - "packages/ultimate-runtime/**"
       - "packages/language-support/**"
       - "packages/theia-extension/**"
       - "tools/**"
@@ -22,6 +23,7 @@ on:
       - "applications/electron/**"
       - "packages/debug-adapter/**"
       - "packages/vice-runtime/**"
+      - "packages/ultimate-runtime/**"
       - "packages/language-support/**"
       - "packages/theia-extension/**"
       - "tools/**"
@@ -197,6 +199,9 @@ jobs:
 
       - name: Run Theia extension unit tests
         run: node --test packages/theia-extension/lib/test/*.test.js
+
+      - name: Test C64 Ultimate against local mock devices
+        run: npm test --workspace @commodore-commander/ultimate-runtime
 
       - name: Run Theia debugger UI e2e tests
         run: bash tools/run-theia-ui-e2e-linux.sh

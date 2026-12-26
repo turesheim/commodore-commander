@@ -37,6 +37,7 @@
     "fft.js": "^4.0.4",
     "jsonc-parser": "^2.3.1",
     "ws": "^8.20.0",
+    "@commodore-commander/ultimate-runtime": "0.1.0",
     "@commodore-commander/vice-runtime": "0.1.0"
   },
   "devDependencies": {
@@ -46,6 +47,7 @@
   },
   "scripts": {
     "clean": "rimraf lib",
+    "prebuild": "npm run build --workspace @commodore-commander/ultimate-runtime",
     "sync:vice-assets": "node ./scripts/sync-vice-assets.mjs",
     "build": "npm run sync:vice-assets && tsc -p tsconfig.json",
     "test": "npm run build && node --test lib/test/*.test.js",

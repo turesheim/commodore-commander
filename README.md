@@ -249,7 +249,8 @@ The C64 Visual Debugger complements the DAP views with machine-specific state fr
 The active product uses TypeScript workspaces for language/build planning
 (`packages/language-support`), reusable VICE discovery, process lifecycle, and
 native frame transport
-(`packages/vice-runtime`), DAP/monitor debugging (`packages/debug-adapter`), and
+(`packages/vice-runtime`), [C64 Ultimate PRG launch](bundled-docs/runtime-setup.md#c64-ultimate)
+(`packages/ultimate-runtime`), DAP/monitor debugging (`packages/debug-adapter`), and
 Theia integration (`packages/theia-extension`). The desktop application lives
 in `applications/electron`. `packages/core` holds preserved Java reference
 code and is outside the npm build.
