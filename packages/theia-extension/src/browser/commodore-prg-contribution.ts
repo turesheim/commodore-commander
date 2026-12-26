@@ -39,7 +39,7 @@ export namespace CommodorePrgCommands {
   export const RUN: Command = {
     id: 'commodoreCommander.prg.run',
     category: 'Commodore Commander',
-    label: 'Run PRG',
+    label: 'Run in emulator',
     iconClass: 'codicon codicon-play'
   };
   export const ULTIMATE: Command = {
@@ -50,13 +50,13 @@ export namespace CommodorePrgCommands {
   export const DEBUG: Command = {
     id: 'commodoreCommander.prg.debug',
     category: 'Commodore Commander',
-    label: 'Debug PRG',
+    label: 'Debug in emulator',
     iconClass: 'codicon codicon-debug-alt'
   };
   export const DISASSEMBLE: Command = {
     id: 'commodoreCommander.prg.disassemble',
     category: 'Commodore Commander',
-    label: 'Disassemble PRG',
+    label: 'Disassemble program',
     iconClass: 'codicon codicon-file-code'
   };
 }
@@ -171,17 +171,17 @@ export class CommodorePrgContribution
 
     const picks: QuickPickValue<PrgAction>[] = [
       {
-        label: 'Run PRG',
+        label: CommodorePrgCommands.RUN.label!,
         description: 'Start in the emulator',
         value: 'run'
       },
       {
-        label: 'Debug PRG',
+        label: CommodorePrgCommands.DEBUG.label!,
         description: 'Start a debug session',
         value: 'debug'
       },
       {
-        label: 'Disassemble PRG',
+        label: CommodorePrgCommands.DISASSEMBLE.label!,
         description: 'Open 6502 disassembly in an editor',
         value: 'disassemble'
       }

@@ -95,31 +95,27 @@ You can run a local PRG on a network-connected C64 Ultimate without
 installing Java or VICE. Use a trusted network. The Ultimate REST API uses
 plain HTTP, including for the optional network password.
 
-1. Open the command palette and run **C64 Ultimate: Add Device**. Supply a
-   unique ID, a display name and the hostname or IP address without a URL
-   scheme. A port is optional.
-2. If required, run **C64 Ultimate: Set Network Password** and select the
-   device. Theia uses its key store for that address. When the system key
-   store is unavailable the password may last only for this session.
-   Submit an empty password to forget it.
-3. Run **C64 Ultimate: Test Connection**. This reads API and device
-   information without resetting the computer. Check the address and REST
-   service if unreachable, or the network password if access is denied.
-4. Right-click a PRG in the Explorer, choose **Run on C64 Ultimate…** and
-   select the device. **Reset and Run** replaces the running program.
-   If the upload times out, check the hardware before retrying.
+1. Choose **Run → C64 Ultimate → Add Device**. You can also right-click a
+   PRG in Explorer and choose **Run on C64 Ultimate…**. If no device is
+   configured, the same dialog opens automatically.
+2. Enter a name, hostname or IP address, and optional network password.
+   The suggested device ID is used in launch configurations. If a launch
+   requests an unknown ID, setup opens with that ID already filled in.
+3. Click **Test Connection** to see the firmware and API information.
+   Testing does not save changes or reset the machine. Check the address
+   and REST service if unreachable, or the password if access is denied.
+4. Click **Add Device** to save the profile. A pending launch continues
+   to a separate confirmation. **Reset and Run** replaces the running
+   program. If an upload times out, check the hardware before retrying.
 
-To edit or remove profiles, open user settings JSON and edit
-`commodoreCommander.ultimate.devices`. For example:
+Use **Run → C64 Ultimate** to edit, test or remove devices. The editor
+keeps the device ID stable. A single device is selected automatically.
+With several devices, choose one when launching or specify its ID in the
+launch configuration.
 
-```json
-{
-  "commodoreCommander.ultimate.devices": [
-    { "id": "office", "name": "Office", "host": "c64u.local" }
-  ]
-}
-```
-
-Keep passwords out of settings. Clear a stored password before retiring
-its address. These profiles do not change Active Machine or VICE debugging.
+Theia stores passwords separately by address in its key store. If the
+system key store is unavailable the password may last only for this
+session. Leave the password field blank to keep the password for the
+entered address. To clear it, use **Set Network Password** and submit
+an empty password. Clear it before retiring an address.
 See [hardware launches](build-configuration.md#run-a-kickassembler-program-on-c64-ultimate) for KickAssembler. See [hardware playback](introduction_to_sidscore.md#hardware-playback) for SIDScore and SID files.

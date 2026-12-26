@@ -46,3 +46,27 @@ test('PRG launches use only the selected endpoint’s credentials and reject inv
   await service.runPrg(host, uri);
   assert.deepEqual(headers, [undefined, 'office', undefined]);
 });
+
+test('Test Connection uses a trial password without storing it or resetting the device', async t => {
+  const service = new UltimateServiceImpl({
+    async getPassword() { return 'saved'; },
+    async setPassword() { assert.fail('Test Connection changed the key store'); },
+    async deletePassword() { assert.fail('Test Connection changed the key store'); }
+  });
+  const seen: string[] = [];
+  const server = createServer((req, res) => {
+    seen.push(`${req.method} ${req.url} ${req.headers['x-password']}`);
+    res.end('{"version":"0.1","errors":[]}');
+  }).listen(0, '127.0.0.1');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const host = '127.0.0.1:' + address.port;
+  await service.info(host, 'trial');
+  await service.info(host);
+  assert.deepEqual(seen, [
+    'GET /v1/version trial', 'GET /v1/info trial',
+    'GET /v1/version saved', 'GET /v1/info saved'
+  ]);
+});

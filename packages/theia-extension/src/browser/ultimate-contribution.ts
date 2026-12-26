@@ -1,8 +1,11 @@
 import { ConfirmDialog } from '@theia/core/lib/browser';
-import { CommandContribution, CommandRegistry, MessageService, QuickInputService } from '@theia/core/lib/common';
+import { CommandContribution, CommandRegistry, MenuContribution, MenuModelRegistry, MessageService, QuickInputService } from '@theia/core/lib/common';
 import { PreferenceContribution, PreferenceScope, PreferenceService } from '@theia/core/lib/common/preferences';
 import URI from '@theia/core/lib/common/uri';
 import { inject, injectable } from '@theia/core/shared/inversify';
+import { DebugMenus } from '@theia/debug/lib/browser/debug-frontend-application-contribution';
+import { UltimateDeviceDialog, connectionDetails } from './ultimate-device-dialog';
+import { chooseDevice } from '../common/ultimate-profiles';
 import { launchConfirmedPrg } from '../common/ultimate-launch';
 import { UltimateProfile, UltimateService } from '../common/ultimate-service';
 
@@ -13,7 +16,7 @@ export const ultimatePreferences: PreferenceContribution = {
     properties: {
       [DEVICES]: {
         type: 'array', default: [],
-        description: 'C64 Ultimate devices. Use C64 Ultimate: Add Device or edit user settings. Set passwords separately.',
+        description: 'C64 Ultimate devices. Manage devices under Run → C64 Ultimate.',
         items: {
           type: 'object', required: ['id', 'name', 'host'], additionalProperties: false,
           properties: { id: { type: 'string' }, name: { type: 'string' }, host: { type: 'string' } }
@@ -24,29 +27,55 @@ export const ultimatePreferences: PreferenceContribution = {
 };
 
 @injectable()
-export class UltimateContribution implements CommandContribution {
+export class UltimateContribution implements CommandContribution, MenuContribution {
   @inject(PreferenceService) private readonly preferences!: PreferenceService;
   @inject(QuickInputService) private readonly input!: QuickInputService;
   @inject(MessageService) private readonly messages!: MessageService;
   @inject(UltimateService) private readonly service!: UltimateService;
 
+  registerMenus(menus: MenuModelRegistry): void {
+    const group = [...DebugMenus.DEBUG_CONFIGURATION, 'commodore-ultimate'];
+    menus.registerSubmenu(group, 'C64 Ultimate');
+    for (const [order, action] of ['add', 'edit', 'test', 'password', 'remove'].entries()) {
+      menus.registerMenuAction(group, { commandId: 'commodoreCommander.ultimate.' + action, order: String(order) });
+    }
+  }
+
   registerCommands(commands: CommandRegistry): void {
     const category = 'C64 Ultimate';
     commands.registerCommand({ id: 'commodoreCommander.ultimate.add', category, label: 'Add Device' }, {
-      execute: () => this.perform(() => this.add())
+      execute: () => this.perform(async () => { await this.configure(); })
+    });
+    commands.registerCommand({ id: 'commodoreCommander.ultimate.edit', category, label: 'Edit Device…' }, {
+      execute: () => this.perform(async () => {
+        const device = await this.pick(await this.profiles());
+        if (device) await this.configure(device);
+      })
+    });
+    commands.registerCommand({ id: 'commodoreCommander.ultimate.remove', category, label: 'Remove Device…' }, {
+      execute: () => this.perform(async () => {
+        const device = await this.pick(await this.profiles());
+        if (!device) return;
+        if (!await new ConfirmDialog({
+          title: 'Remove C64 Ultimate', msg: `Remove ${device.name} (${device.host}) from this computer?`,
+          ok: 'Remove', cancel: 'Cancel'
+        }).open()) return;
+        const remaining = (await this.profiles()).filter(p => p.id !== device.id);
+        await this.preferences.set(DEVICES, remaining, PreferenceScope.User);
+        if (!remaining.some(p => p.host === device.host)) await this.service.setPassword(device.host, '');
+      })
     });
     commands.registerCommand({ id: 'commodoreCommander.ultimate.test', category, label: 'Test Connection' }, {
       execute: () => this.perform(async () => {
-        const device = await this.choose();
+        const device = await this.pick(await this.profiles());
         if (!device) return;
         const info = await this.service.info(device.host);
-        void this.messages.info([`${device.name} (${device.host})`, info.product,
-          info.firmware && `Firmware ${info.firmware}`, `API ${info.api}`].filter(Boolean).join(' · '));
+        void this.messages.info(`${device.name} (${device.host}) · ${connectionDetails(info)}`);
       })
     });
     commands.registerCommand({ id: 'commodoreCommander.ultimate.password', category, label: 'Set Network Password' }, {
       execute: () => this.perform(async () => {
-        const device = await this.choose();
+        const device = await this.pick(await this.profiles());
         if (!device) return;
         const password = await this.input.input({
           password: true, prompt: `Network password for ${device.host}. Leave blank to remove.`
@@ -68,28 +97,28 @@ export class UltimateContribution implements CommandContribution {
     return profiles;
   }
 
-  private async add(): Promise<void> {
-    const id = (await this.input.input({ prompt: 'Device ID for launch configurations (e.g. office)' }))?.trim();
-    if (!id) return;
-    const name = (await this.input.input({ prompt: 'Device name', value: id }))?.trim();
-    if (!name) return;
-    const address = (await this.input.input({ prompt: 'Hostname or IP address' }))?.trim();
-    if (!address) return;
-    const host = await this.service.validateHost(address);
+  private async configure(existing?: UltimateProfile, requestedId?: string): Promise<UltimateProfile | undefined> {
     const profiles = await this.profiles();
-    if (profiles.some(p => p.id === id)) throw new Error('That device ID already exists.');
-    await this.preferences.set(DEVICES, [...profiles, { id, name, host }], PreferenceScope.User);
-    void this.messages.info(`Added ${name}. Use C64 Ultimate: Test Connection to check the device.`);
+    const dialog = new UltimateDeviceDialog(this.service, profiles, existing, requestedId);
+    const device = await dialog.open();
+    if (!device) return undefined;
+    const next = existing ? profiles.map(p => p.id === existing.id ? device : p) : [...profiles, device];
+    if (dialog.networkPassword) await this.service.setPassword(device.host, dialog.networkPassword);
+    await this.preferences.set(DEVICES, next, PreferenceScope.User);
+    return device;
   }
 
   private async choose(id?: string): Promise<UltimateProfile | undefined> {
     const profiles = await this.profiles();
-    if (!profiles.length) throw new Error('Run C64 Ultimate: Add Device first.');
-    if (id !== undefined) {
-      const profile = profiles.find(p => p.id === id);
-      if (!profile) throw new Error('Unknown C64 Ultimate device ID. Check user settings.');
-      return profile;
+    return chooseDevice(profiles, id, requested => this.configure(undefined, requested), () => this.pick(profiles));
+  }
+
+  private async pick(profiles: UltimateProfile[]): Promise<UltimateProfile | undefined> {
+    if (!profiles.length) {
+      void this.messages.info('Add a device under Run → C64 Ultimate → Add Device.');
+      return undefined;
     }
+    if (profiles.length === 1) return profiles[0];
     const selected = await this.input.pick(profiles.map(value => ({
       label: value.name, description: value.host, value
     })), { placeHolder: 'Select a C64 Ultimate' });

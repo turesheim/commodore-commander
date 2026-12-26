@@ -27,8 +27,9 @@ export class UltimateServiceImpl implements UltimateService {
     return new UltimateClient(account, await this.keys.getPassword(SERVICE, account));
   }
 
-  async info(host: string) {
-    return (await this.#client(host)).info();
+  async info(host: string, password?: string) {
+    const client = password === undefined ? await this.#client(host) : new UltimateClient(host, password);
+    return client.info();
   }
 
   async sidSongs(resourceUri: string) {

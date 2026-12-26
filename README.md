@@ -78,7 +78,9 @@ and trigger named effects with the pads or keys 1–9 while the panel has focus.
 Choose **SFX only** to audition effects without music. To hear how effects share
 the three SID voices, trigger a pad while a looping tune plays.
 
-To audition a score on hardware, choose **Export and Run on C64 Ultimate…**
+Configure hardware under **Run → C64 Ultimate → Add Device** or open
+the setup dialog on first launch. To audition a score on hardware,
+choose **Export and Run on C64 Ultimate…**
 from the export menu. See [hardware playback](bundled-docs/introduction_to_sidscore.md#hardware-playback).
 
 ### SIDScore voice visualiser

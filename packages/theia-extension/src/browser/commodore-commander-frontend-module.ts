@@ -213,6 +213,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   ).inSingletonScope();
   bind(UltimateContribution).toSelf().inSingletonScope();
   bind(CommandContribution).toService(UltimateContribution);
+  bind(MenuContribution).toService(UltimateContribution);
   bind(RuntimeSetupService).toDynamicValue(context =>
     WebSocketConnectionProvider.createProxy(context.container, RuntimeSetupServicePath)
   ).inSingletonScope();

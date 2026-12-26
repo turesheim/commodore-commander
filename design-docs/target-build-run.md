@@ -104,7 +104,10 @@ Machine sections use this shape:
 Theia lists `commodore-ultimate` launch configurations alongside VICE.
 The command bridge handles Run Without Debugging directly, before DAP
 session startup. The device ID resolves in user settings independently
-of Active Machine. The selected PRG must match one workspace program.
+of Active Machine. A missing ID opens the device dialog with that ID
+fixed so saving can resume the original launch. Cancelling setup stops
+the launch. The separate reset confirmation is still required. The
+selected PRG must match one workspace program.
 A configured foreground task or a single build through the KickAssembler
 service must succeed and change the PRG's file metadata before upload.
 See [hardware launch setup](../bundled-docs/build-configuration.md#run-a-kickassembler-program-on-c64-ultimate).
