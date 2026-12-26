@@ -135,7 +135,7 @@ features by default. If pressing F1-F8 does not reach the emulator, hold the
 Fn or Globe key while pressing F1-F8, or enable the macOS setting that uses
 F1, F2, and so on as standard function keys.
 
-F9-F12 are not Commodore function keys. In the Machine view, F11 toggles a
+F9-F12 are not Commodore function keys. In the **Emulator** view, F11 toggles a
 compact virtual keyboard overlay for the active machine profile, and F12 opens
 the VICE menu.
 

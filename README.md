@@ -1,10 +1,62 @@
 ![Commodore Commander](docs/banner.png)
 
-The Commodore 64, an iconic 8-bit home computer from the 1980s, has experienced a vibrant renaissance in the retro computing world. Renowned for its affordability, robust hardware, and expansive software library, the C64 continues to captivate enthusiasts worldwide. Modern resources such as FPGA-based replicas, enhanced peripherals, and thriving online communities have made it easier than ever to explore and develop for this classic machine. Essential tools like cross-assemblers, emulators like VICE, and comprehensive documentation for its 6502 architecture have become indispensable for both newcomers and seasoned developers.
+# Commodore Commander
 
-Programming for the Commodore 64 is an enjoyable experience, thanks to its simplicity, constraints, and direct interaction with hardware. The 6502 assembly language offers a rewarding challenge that inspires creativity, while the well-documented architecture and active retro community make problem-solving an engaging process. Whether pushing graphical limits, composing SID chip music, or crafting efficient code within tight memory constraints, developing for the C64 is a nostalgic journey that combines technical mastery with pure joy.
+Commodore Commander is a desktop IDE for Commodore 8-bit computers, built
+on Eclipse Theia. Write 6502 assembly or C64 BASIC V2, draw graphics, compose
+SID music and debug a program in VICE. With a networked C64 Ultimate you can
+also run programs on hardware and stream video and audio into the IDE.
 
-The _Commodore Commander_ aims to be a useful addition to this ecosystem of tools.
+## Get started
+
+1. Install **Java 21 or newer** for Kick Assembler and SIDScore.
+2. [Build and start Commander from source](#build-from-source), or check
+   [Releases](https://github.com/turesheim/commodore-commander/releases)
+   for a package for your platform. For a Linux package, follow the
+   [installation steps](bundled-docs/runtime-setup.md#linux-installation).
+   In Commander, choose **Help → Check Runtime Setup** to verify your tools.
+3. Open a folder containing your project. For a first run, try the
+   [example workspace](example-workspace) from this repository.
+
+| Starting point | What to do |
+| --- | --- |
+| Kick Assembler source | Open the main `.asm` file. Press **Ctrl+F5** to build and run in VICE or **F5** to [debug](#debugging). The default build writes to `out/`. |
+| C64 BASIC V2 | Select the C64 emulator, open [greeting.bas](example-workspace/basic/greeting.bas) and click the editor’s play button. Try changing the background colour in the [BASIC walkthrough](bundled-docs/editing-user-guide.md#run-c64-basic-v2). |
+| Compiled program | Open a `.prg` and choose **Run in emulator**, **Debug in emulator**, **Disassemble program** or **Run on C64 Ultimate**. |
+| Music and effects | Open a `.sidscore` file and use the [Soundboard](#sidscore-soundboard) to play a tune and trigger effects together. |
+
+For a custom build, define a task in `.theia/tasks.json`. To run that task
+before a particular launch, reference its label with `preLaunchTask` in
+`.theia/launch.json`. See [Build Configuration](bundled-docs/build-configuration.md)
+for profiles, examples and headless builds.
+
+## C64 Ultimate
+
+On a trusted LAN, choose **Run → C64 Ultimate → Add Device**. Enter the
+machine’s address, click **Test Connection** and save the device. The
+[setup guide](bundled-docs/runtime-setup.md#c64-ultimate) explains where to
+find the IP address and how to set a network password.
+
+**Run a program.** Right-click an assembly source and choose **Build and Run on
+C64 Ultimate…**, or open an existing PRG and choose **Run on C64 Ultimate**.
+Check the destination before confirming the reset. For repeat runs, save a
+[hardware launch](bundled-docs/build-configuration.md#run-a-kickassembler-program-on-c64-ultimate)
+with the device ID. Use VICE for source breakpoints and stepping.
+
+**Watch and listen.** With the embedded emulator off, select the device in
+the **Emulator** view and click **Start monitoring**. Starting video disables
+debug streaming and can redirect an existing receiver. Use **Mute** for
+silent video and **Stop monitoring** when finished. Both VICE and hardware
+show FPS below the picture. The hardware view also reports dropped frames
+and audio underruns. Selecting a monitor leaves the launch target unchanged.
+See [Live video and audio](bundled-docs/runtime-setup.md#live-video-and-audio)
+for network requirements and troubleshooting.
+
+**Manage the machine.** Choose **Run → C64 Ultimate → Show Devices** to
+[control the CPU or run a cartridge](bundled-docs/runtime-setup.md#device-view-and-machine-controls),
+[mount disks and transfer files](bundled-docs/runtime-setup.md#drives-and-storage)
+or [compare memory reads](bundled-docs/runtime-setup.md#inspect-c64-ultimate-memory)
+by address or Kick Assembler label.
 
 ## Editor support
 
@@ -17,10 +69,9 @@ highlighting, folding, formatting, and quick fixes. The Active Machine selector
 filters machine-specific reference symbols and feeds the emulator-oriented
 workflow used by builds and debugging.
 
-For day-to-day source editing workflows, see
-[Editing User Guide](bundled-docs/editing-user-guide.md). Build profiles,
-program discovery, generated launch entries, and headless use are covered in
-[Build Configuration](bundled-docs/build-configuration.md).
+In C64 BASIC V2 files, press **Ctrl+Space** for keyword completion and usage
+examples. See the [Editing User Guide](bundled-docs/editing-user-guide.md)
+for navigation, completion and build feedback.
 
 ## Character set editor
 
@@ -61,15 +112,22 @@ The editor provides:
 - `.seq` import for PETSCII control streams with color, reverse, and charset codes
 - `.seq`, `.scr`, `.col`, and KickAssembler `.asm` export
 
+## Sprite editor
+
+Edit VIC-II sprites in `.sprite` files. The [sprite format guide](bundled-docs/sprite-editor-format.md)
+describes the pixel layout, palette and 64-byte sprite data. Related guides
+cover [character sets](bundled-docs/character-set-format.md) and
+[screens](bundled-docs/screen-editor-format.md).
+
 ## Music and sound effects
 
-Commodore Commander supports [SIDScore](https://github.com/turesheim/SIDScore),
-a DSL and toolchain for composing Commodore 64 SID music and sound effects. The
-bundled CLI is the published 0.8.0 release and requires Java 21 or newer. It
-provides real-time auditioning, MIDI input, dedicated instrument controls, and
-export to ASM, PRG, SID, and WAV. Playback fidelity is improved by aligning the
-built-in `sidscore` driver with the timing of the real-time player while keeping
-the exported result compatible with PSID players such as VICE and VSID.
+Commodore Commander bundles [SIDScore](https://github.com/turesheim/SIDScore)
+**0.10.0**. Audition scores in real time, play instruments with MIDI input
+and export ASM, a relocatable Kick Assembler include, PRG, SID or WAV.
+Right-click a score in Explorer and choose **Export SIDScore**. Exports use
+the current editor text and replace the adjacent output file.
+See [Exporting a score](bundled-docs/introduction_to_sidscore.md#exporting-a-score)
+for tune selection and integration with your own program.
 
 ### SIDScore soundboard
 
@@ -78,15 +136,16 @@ and trigger named effects with the pads or keys 1–9 while the panel has focus.
 Choose **SFX only** to audition effects without music. To hear how effects share
 the three SID voices, trigger a pad while a looping tune plays.
 
-Configure hardware under **Run → C64 Ultimate → Add Device** or open
-the setup dialog on first launch. To audition a score on hardware,
-choose **Export and Run on C64 Ultimate…**
-from the export menu. See [hardware playback](bundled-docs/introduction_to_sidscore.md#hardware-playback).
+To hear the exported player on a [C64 Ultimate](#c64-ultimate), choose
+**Export and Run on C64 Ultimate…**. For an existing `.sid` file, right-click
+it and choose **Play on C64 Ultimate…**. See [hardware playback](bundled-docs/introduction_to_sidscore.md#hardware-playback).
 
 ### SIDScore voice visualiser
 
 The voice visualiser receives ordered audio samples from the SIDScore real-time
-renderer and displays voices 1, 2, and 3 independently. The note, waveform, and
+renderer and displays voices 1, 2, and 3 independently. Each window shows
+its own playback. The plots use local renderer samples even when a hardware
+monitor is open. The note, waveform, and
 envelope level shown beside each plot describe the current voice state. Use the
 **View** control to switch between the time-domain **Waveform** view and the
 frequency-domain **Spectrogram** view while playback continues.
@@ -161,14 +220,12 @@ Note that export to SID/ASM is not a very efficient format. If you need to optim
 
 ## Debugging
 
-Commodore Commander contributes a Theia-native `commodore-vice` [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/) (DAP) adapter for launching PRG files in [VICE](https://vice-emu.sourceforge.io). Open a [Kick Assembler](https://theweb.dk/KickAssembler/Main.html#frontpage) source and press **F5** to build and debug it or **Ctrl+F5** to run it. Both work without project configuration. For custom builds, define a task in `.theia/tasks.json` and reference its label in `.theia/launch.json` with `preLaunchTask`. See [Build Configuration](bundled-docs/build-configuration.md).
-
-Before the first build/run, use **Help → Check Runtime Setup** to check Java 21+,
-bundled tools and the selected VICE executable/protocol. The offline
-[Runtime Setup guide](bundled-docs/runtime-setup.md) explains current platform
-coverage, installation paths and troubleshooting. Our patched VICE display/input
-transport is packaged for macOS Apple Silicon, Windows x64 and Linux x64. Linux x64 uses an Ubuntu 24.04 build/test baseline; fresh-host
-and minimum-OS acceptance remain release work. The setup probe does not replace live execution tests.
+The [Debugger User Guide](bundled-docs/debugger-user-guide.md) covers
+breakpoints, watchpoints, registers and memory. Commander uses the
+[Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/)
+to control [VICE](https://vice-emu.sourceforge.io). See
+[Runtime Setup](bundled-docs/runtime-setup.md) for bundled and external VICE
+options and platform-specific troubleshooting.
 
 Press **F5** from a Kick Assembler source file to build the active program,
 start a `commodore-vice` debug session, and attach Theia's debugger to VICE's
@@ -190,12 +247,12 @@ screen RAM rendered through the Memory view.
 
 ![Embedded Commodore virtual keyboard overlay](docs/theia-c64-virtual-keyboard.png)
 
-The Machine view includes a compact virtual keyboard overlay for the active
+The **Emulator** view includes a [virtual keyboard overlay](bundled-docs/keyboard-mapping.md) for the active
 Commodore profile, shown here with a C64 session. The overlay follows the same
 PETSCII-aware keyboard mapping as physical input and can be toggled with F11
 while an embedded emulator is running.
 
-### Implemented debugger features:
+### Implemented debugger features
 
 - launch and terminate VICE from Theia's built-in Run and Debug commands
 - Start Without Debugging through DAP `noDebug`, which starts VICE without the binary monitor
@@ -253,7 +310,7 @@ The C64 Visual Debugger complements the DAP views with machine-specific state fr
 The active product uses TypeScript workspaces for language/build planning
 (`packages/language-support`), reusable VICE discovery, process lifecycle, and
 native frame transport
-(`packages/vice-runtime`), [C64 Ultimate PRG launch](bundled-docs/runtime-setup.md#c64-ultimate)
+(`packages/vice-runtime`), [C64 Ultimate control, storage and streaming](bundled-docs/runtime-setup.md#c64-ultimate)
 (`packages/ultimate-runtime`), DAP/monitor debugging (`packages/debug-adapter`), and
 Theia integration (`packages/theia-extension`). The desktop application lives
 in `applications/electron`. `packages/core` holds preserved Java reference
@@ -271,7 +328,21 @@ session ownership and transport policy; the [implementation plan](design-docs/pl
 tracks the remaining work.
 
 
-# Developer resources
+## Build from source
+
+The CI build uses Node.js 22. Check the [native VICE prerequisites](tools/vice-embed/README.md)
+for your platform, then run these commands from the repository root.
+
+```sh
+npm ci
+npm run theia:build
+npm run theia:start
+```
+
+See the [Electron application guide](applications/electron/README.md) for
+platform-specific builds. The [Ultimate runtime guide](packages/ultimate-runtime/README.md)
+covers loopback tests and the [streaming investigation](design-docs/ultimate-streaming.md)
+records the hardware measurements and remaining validation.
 
 ## Product packages
 
@@ -302,7 +373,7 @@ Successful packages are uploaded as run artifacts and refresh the mutable
 Before upload, package tests compile a program with the bundled Kick Assembler
 and verify its PRG bytes, then start SIDScore and exercise SRAP/MIDI. On macOS
 Apple Silicon, Windows x64 and Linux x64 they also verify native VICE display frames and open
-the packaged Electron app: Machine must render visible pixels, execute a typed BASIC command
+the packaged Electron app. The emulator must render visible pixels, execute a typed BASIC command
 with an observable border-color change, power off and repeat after startup.
 UI logs/screenshots are retained as run artifacts. See the
 [Electron harness README](applications/electron/README.md) for local execution
@@ -355,9 +426,7 @@ Debugger views. The VICE GitHub Actions workflow runs the same lane on Linux
 under Xvfb. Use `--vice-executable`, `--vice-resources`, and `--vice-args` to
 test against an external VICE runtime.
 
-
-
-These resources are only some of those consulted when building this IDE. You may find them useful:
+## Developer resources
 
 - [The Kick Assembler](http://theweb.dk/KickAssembler)
 	- [Kick Assembler announcement](https://csdb.dk/forums/?roomid=11&topicid=26156&showallposts=1)

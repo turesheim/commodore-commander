@@ -9,7 +9,7 @@ and `launch.json` can override the defaults checked here.
 
 ## Current package coverage
 
-| Package | In-product Machine display | External VICE window |
+| Package | Embedded VICE display | External VICE window |
 | --- | --- | --- |
 | macOS Apple Silicon | Bundled patched VICE 3.10.0 | Configure a compatible VICE installation |
 | Windows x64 | Bundled patched VICE 3.10.0 | Optional compatibility mode; configure stock VICE |
@@ -66,10 +66,10 @@ An explicitly configured invalid runtime path now fails visibly. Correct it or
 clear it to restore automatic discovery; the product does not silently replace
 your chosen installation with a bundled/system copy.
 
-Stock VICE cannot send frames to the in-product Machine view. Set
+Stock VICE cannot send frames to the **Emulator** view. Set
 `commodoreCommander.VICE.launchMode` to `external` to run/debug in its own
-window. The standalone Machine power switch always requires a patched embedded
-runtime; use F5/Ctrl+F5 with external launch mode for stock VICE.
+window. The **Emulator** power switch always requires a patched embedded
+runtime. Use F5/Ctrl+F5 with external launch mode for stock VICE.
 Per-launch `viceResourcesPath`, `viceExecutable` and `viceLaunchMode` can override
 these settings. See [Debugger User Guide](debugger-user-guide.md).
 
@@ -126,6 +126,45 @@ session. Leave the password field blank to keep the password for the
 entered address. To clear it, use **Set Network Password** and submit
 an empty password. Clear it before retiring an address.
 See [hardware launches](build-configuration.md#run-a-kickassembler-program-on-c64-ultimate) for KickAssembler. See [hardware playback](introduction_to_sidscore.md#hardware-playback) for SIDScore and SID files.
+
+### Live video and audio
+
+Use the **Emulator** view to watch a program already running on the C64
+Ultimate. Monitoring leaves the program running. It can redirect another
+receiver and disables debug streaming, so check that the device is free.
+
+1. Stop any VICE debug session and turn off the embedded emulator. In the
+   machine selector, choose the saved device under **C64 Ultimate**.
+2. Choose **Start monitoring**. The picture appears directly below the
+   controls. Use the physical C64 keyboard for input. The virtual keyboard,
+   mouse capture and VICE menu apply to emulation only.
+3. Click **Mute** or **Unmute** before or during playback. This changes the
+   sound on this computer. Both streams stay active so video timing continues.
+4. Click **Stop monitoring** to release the streams. Switching machines
+   also ends monitoring. After a connection failure, check the device and
+   restart monitoring explicitly.
+
+The selector chooses what to display. It leaves the workspace machine
+profile and the destination of a [hardware launch](build-configuration.md#run-a-kickassembler-program-on-c64-ultimate)
+unchanged. Check the device name when confirming a launch.
+
+The bottom bar shows displayed frames per second (FPS) in both modes. For
+hardware it also counts dropped frames and audio underruns. A dropped frame
+can mean an incomplete picture or a newer frame replacing an unread one.
+An underrun means the audio queue ran dry. Watch for counters that keep
+increasing during playback. Some frames can drop while audio starts.
+
+| Symptom | What to check |
+| --- | --- |
+| Device missing or unavailable in the selector | Save it with **Add Device** and check that VICE is off. |
+| **Test Connection** succeeds but no picture appears | The test checks HTTP. Streaming also needs an IPv4 route and inbound UDP from the device on ports 11000 (video) and 11001 (audio). Check the firewall and network isolation. |
+| Monitor already active or port busy | Stop monitoring in other windows and close any other receiver using those ports. One Commander backend supports one monitor at a time. |
+| Picture freezes or sound breaks up | Try wired Ethernet and check whether the counters continue to rise. The receiver stops after about three seconds without complete video, audio or a reader. |
+| Stop fails or the app exits unexpectedly | Check the streams on the device before reconnecting. Closing a local socket alone cannot stop the transmitter. |
+
+PAL video and stereo audio reception were tested on C64 Ultimate firmware
+1.2.1. NTSC operation, end-to-end latency and audio/video synchronization
+still need hardware validation.
 
 ### Device view and machine controls
 

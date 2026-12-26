@@ -123,6 +123,13 @@ Save the current program on the C64 before confirming a hardware launch.
   C64 Ultimate…**. For a multi-song file, keep the default song or choose
   a song number. Confirm to interrupt the running program.
 
+To hear the device through Commander, [start monitoring](runtime-setup.md#live-video-and-audio)
+in the **Emulator** view. Stop local score playback first to avoid hearing
+both players. The waveform and spectrogram show the local SIDScore renderer
+in the window that started playback. They cannot display individual voices
+from the hardware’s stereo mix. Use **Mute** when listening directly to
+the C64 Ultimate.
+
 To check hardware playback, export a score with two tunes. Start on tune 2,
 switch to tune 1 on the device and press Space to check the timing marker.
 Try the same file as a SID export to check the default and explicit song choices.

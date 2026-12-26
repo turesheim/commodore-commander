@@ -8,7 +8,7 @@ Keep changes small and preserve working domain/protocol behavior.
 | Package | Current role |
 | --- | --- |
 | `language-support` | Framework-neutral documents, include resolution, semantic parsing/outline, editor services, machine/reference data and build planning |
-| `ultimate-runtime` | C64 Ultimate REST client for device information, PRG uploads and SID playback. Independent of Theia and VICE. |
+| `ultimate-runtime` | C64 Ultimate REST controls, program and media launches, memory reads, FTP storage and UDP video/audio reception. Independent of Theia and VICE. |
 | `vice-runtime` | Shared discovery, launch/process helpers, standalone command pipe, native CCB1 transport, stdout framing and CCV1 JSON codec |
 | `debug-adapter` | DAP over stdio, VICE binary monitor, debug-info/source mapping, breakpoints/watchpoints, memory/register operations, stack reconstruction and disassembly |
 | `theia-extension` | Monaco/Theia adaptation, build execution/tasks, launch integration, session policy, browser emulator bridge and product views/help |
