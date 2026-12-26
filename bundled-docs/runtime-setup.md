@@ -95,8 +95,15 @@ You can run a local PRG on a network-connected C64 Ultimate without
 installing Java or VICE. Use a trusted network. The Ultimate REST API uses
 plain HTTP, including for the optional network password.
 
-1. Choose **Run → C64 Ultimate → Add Device**. You can also right-click a
-   PRG in Explorer and choose **Run on C64 Ultimate…**. If no device is
+On the C64U, press **Commodore + RESTORE** to open the menu. Connect
+Ethernet and open **Wired Network Setup**, or open **Wi-Fi Network Setup**
+and choose **Select AP from list** to join the same network as this
+computer. Use the **Active IP address** shown there. If it reads
+`0.0.0.0`, check the connection and DHCP, then reopen the menu.
+See the [C64 Ultimate user guide, Getting Online](https://downloads.commodore.net/documentation/C64U/c64cu-user-guide-1.2.pdf#page=147).
+
+1. Choose **Run → C64 Ultimate → Add Device**. You can also open a
+   PRG or right-click it in Explorer and choose **Run on C64 Ultimate**. If no device is
    configured, the same dialog opens automatically.
 2. Enter a name, hostname or IP address, and optional network password.
    The suggested device ID is used in launch configurations. If a launch

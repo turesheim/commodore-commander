@@ -33,7 +33,7 @@ import { UltimateContribution } from './ultimate-contribution';
 
 const PRG_DISASSEMBLY_SCHEME = 'cc-prg-disassembly';
 
-type PrgAction = 'run' | 'debug' | 'disassemble';
+type PrgAction = 'run' | 'ultimate' | 'debug' | 'disassemble';
 
 export namespace CommodorePrgCommands {
   export const RUN: Command = {
@@ -176,6 +176,11 @@ export class CommodorePrgContribution
         value: 'run'
       },
       {
+        label: 'Run on C64 Ultimate',
+        description: 'Send to hardware',
+        value: 'ultimate'
+      },
+      {
         label: CommodorePrgCommands.DEBUG.label!,
         description: 'Start a debug session',
         value: 'debug'
@@ -194,6 +199,9 @@ export class CommodorePrgContribution
     switch (selected?.value) {
       case 'run':
         await this.startPrg(uri, true);
+        return undefined;
+      case 'ultimate':
+        await this.ultimate.runPrg(uri);
         return undefined;
       case 'debug':
         await this.startPrg(uri, false);

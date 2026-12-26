@@ -39,11 +39,17 @@ export class UltimateDeviceDialog extends AbstractDialog<UltimateProfile> {
     };
     this.displayName.value = existing?.name ?? requestedId ?? 'C64 Ultimate';
     this.address.value = existing?.host ?? '';
+    const network = document.createElement('div');
+    network.style.cssText = 'line-height:1.45;color:var(--theia-descriptionForeground)';
+    network.id = 'cc-ultimate-network-help';
+    network.textContent = 'On the C64U, press Commodore + RESTORE. Open Wired Network Setup for Ethernet or Wi-Fi Network Setup to join the same network as this computer. Enter the Active IP address below.';
+    this.address.setAttribute('aria-describedby', network.id);
     this.password.type = 'password';
     this.password.autocomplete = 'new-password';
     this.deviceId.value = existing?.id ?? requestedId ?? '';
     this.deviceId.readOnly = !!this.deviceId.value;
     field(this.displayName, 'Device name', 'Office');
+    form.appendChild(network);
     field(this.address, 'Hostname or IP address', 'c64u.local');
     field(this.password, 'Network password (optional)', 'Leave blank to use the saved password');
     field(this.deviceId, 'Device ID for launch configurations', '');
