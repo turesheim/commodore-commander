@@ -1,15 +1,18 @@
 import { ConfirmDialog } from '@theia/core/lib/browser';
-import { CommandContribution, CommandRegistry, MenuContribution, MenuModelRegistry, MessageService, QuickInputService } from '@theia/core/lib/common';
+import { Emitter, SelectionService, UriSelection, CommandContribution, CommandRegistry, MenuContribution, MenuModelRegistry, MessageService, QuickInputService } from '@theia/core/lib/common';
 import { PreferenceContribution, PreferenceScope, PreferenceService } from '@theia/core/lib/common/preferences';
 import URI from '@theia/core/lib/common/uri';
 import { inject, injectable } from '@theia/core/shared/inversify';
+import { NavigatorContextMenu } from '@theia/navigator/lib/browser/navigator-contribution';
+import { UltimateSession } from '../common/ultimate-session';
+import type { MachineCommand } from '@commodore-commander/ultimate-runtime';
 import { DebugMenus } from '@theia/debug/lib/browser/debug-frontend-application-contribution';
 import { UltimateDeviceDialog, connectionDetails } from './ultimate-device-dialog';
 import { chooseDevice } from '../common/ultimate-profiles';
 import { launchConfirmedPrg } from '../common/ultimate-launch';
 import { UltimateProfile, UltimateService } from '../common/ultimate-service';
 
-const DEVICES = 'commodoreCommander.ultimate.devices';
+export const DEVICES = 'commodoreCommander.ultimate.devices';
 export const ultimatePreferences: PreferenceContribution = {
   schema: {
     scope: PreferenceScope.User,
@@ -33,9 +36,27 @@ export class UltimateContribution implements CommandContribution, MenuContributi
   @inject(MessageService) private readonly messages!: MessageService;
   @inject(UltimateService) private readonly service!: UltimateService;
 
+  @inject(SelectionService) private readonly selection!: SelectionService;
+  private readonly sessions = new Map<string, UltimateSession>();
+  private readonly changes = new Emitter<void>();
+  readonly onDidChange = this.changes.event;
+
+  session(host: string): UltimateSession {
+    let session = this.sessions.get(host);
+    if (!session) {
+      session = new UltimateSession(host, this.service, () => this.changes.fire());
+      this.sessions.set(host, session);
+    }
+    return session;
+  }
+
   registerMenus(menus: MenuModelRegistry): void {
     const group = [...DebugMenus.DEBUG_CONFIGURATION, 'commodore-ultimate'];
     menus.registerSubmenu(group, 'C64 Ultimate');
+    menus.registerMenuAction(group, { commandId: 'commodoreCommander.ultimate.view', order: '0_view' });
+    menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
+      commandId: 'commodoreCommander.ultimate.cartridge', order: '1_ultimate_crt'
+    });
     for (const [order, action] of ['add', 'edit', 'test', 'password', 'remove'].entries()) {
       menus.registerMenuAction(group, { commandId: 'commodoreCommander.ultimate.' + action, order: String(order) });
     }
@@ -43,6 +64,15 @@ export class UltimateContribution implements CommandContribution, MenuContributi
 
   registerCommands(commands: CommandRegistry): void {
     const category = 'C64 Ultimate';
+    const cartridge = (arg?: unknown) => {
+      const uri = arg instanceof URI ? arg : UriSelection.getUri(this.selection.selection);
+      return uri?.scheme === 'file' && uri.path.ext.toLowerCase() === '.crt' ? uri : undefined;
+    };
+    commands.registerCommand({ id: 'commodoreCommander.ultimate.cartridge', category, label: 'Run cartridge on C64 Ultimate…' }, {
+      isVisible: arg => !!cartridge(arg),
+      isEnabled: arg => !!cartridge(arg),
+      execute: arg => this.runCartridge(cartridge(arg))
+    });
     commands.registerCommand({ id: 'commodoreCommander.ultimate.add', category, label: 'Add Device' }, {
       execute: () => this.perform(async () => { await this.configure(); })
     });
@@ -69,7 +99,9 @@ export class UltimateContribution implements CommandContribution, MenuContributi
       execute: () => this.perform(async () => {
         const device = await this.pick(await this.profiles());
         if (!device) return;
-        const info = await this.service.info(device.host);
+        const session = this.session(device.host);
+        await session.refresh();
+        const info = session.info!;
         void this.messages.info(`${device.name} (${device.host}) · ${connectionDetails(info)}`);
       })
     });
@@ -87,7 +119,40 @@ export class UltimateContribution implements CommandContribution, MenuContributi
     });
   }
 
-  private async profiles(): Promise<UltimateProfile[]> {
+  runCartridge(uri?: URI, deviceId?: string): Promise<void> {
+    return this.perform(async () => {
+      if (!uri) return;
+      const device = await this.choose(deviceId);
+      if (!device) return;
+      const target = `${device.name} (${device.host})`;
+      const accepted = await this.session(device.host).cartridge(uri.toString(), () => new ConfirmDialog({
+        title: 'Run cartridge on C64 Ultimate',
+        msg: `Reset ${target} and start ${uri.path.base}? The current program will be lost. Reboot to restore the configured cartridge.`,
+        ok: 'Reset and Run', cancel: 'Cancel'
+      }).open());
+      if (accepted) void this.messages.info(`${target} accepted ${uri.path.base}.`);
+    });
+  }
+
+  control(device: UltimateProfile, command: MachineCommand): Promise<void> {
+    return this.perform(async () => {
+      const target = `${device.name} (${device.host})`;
+      const accepted = await this.session(device.host).control(command, async () => {
+        if (command === 'pause' || command === 'resume') return true;
+        const reboot = command === 'reboot';
+        return new ConfirmDialog({
+          title: reboot ? 'Reboot C64 Ultimate' : 'Reset C64',
+          msg: reboot
+            ? `Reload the configured cartridge and reset ${target}? The current program will be lost.`
+            : `Reset ${target} with the current cartridge? The current program will be lost.`,
+          ok: reboot ? 'Reboot' : 'Reset', cancel: 'Cancel'
+        }).open();
+      });
+      if (accepted) void this.messages.info(`${target} accepted ${command}.`);
+    });
+  }
+
+  async profiles(): Promise<UltimateProfile[]> {
     await this.preferences.ready;
     const profiles = this.preferences.inspectInScope<UltimateProfile[]>(DEVICES, PreferenceScope.User) ?? [];
     if (!Array.isArray(profiles) || profiles.some(p => !p || [p.id, p.name, p.host].some(
@@ -161,7 +226,7 @@ export class UltimateContribution implements CommandContribution, MenuContributi
         ok: 'Reset and Run', cancel: 'Cancel'
       });
       const sent = await launchConfirmedPrg(() => dialog.open(), prepare,
-        () => this.service.runPrg(device.host, uri.toString()));
+        () => this.session(device.host).runPrg(uri.toString()));
       if (!sent) return;
       void this.messages.info(`${target} accepted ${uri.path.base} for execution.`);
     });
