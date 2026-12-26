@@ -9,6 +9,11 @@
 */
 
 #importonce
+.const ScreenTopEdge    = 47
+.const ScreenBottomEdge = 243
+.const ScreenRightEdge  = 213
+.const ScreenLeftEdge   = 20
+
 #import "libSpriteData.asm"
 #import "libScreen.asm"
 #import "libMath.asm"
@@ -55,10 +60,6 @@ ScreenMemHighByte:
     .byte $06,$06,$06,$06,$07,$07,$07,$07
     .byte $07
 
-.const ScreenTopEdge    = 47
-.const ScreenBottomEdge = 243
-.const ScreenRightEdge  = 213
-.const ScreenLeftEdge   = 20
 .const Gravity          = 2
 .const VelocityLoss     = 4     // The loss of velocity when htting a brick or paddle
 .const MaxBallCount     = 3     // The maximum number of balls in the playing area

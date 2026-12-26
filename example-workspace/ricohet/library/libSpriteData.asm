@@ -41,11 +41,13 @@ Static:
     bricks.
 */
     .byte $73, $e0, $00, $00, $00, $00, $00, $00 // The player
-    .byte $74, $2f, $00, $00, $00, $00, $00, $00 // Ball 1
-    .byte $48, $2f, $00, $00, $00, $00, $00, $00 // Ball 2
-    .byte $60, $2f, $00, $00, $00, $00, $00, $00 // Ball 3
-    .byte $90, $2f, $00, $00, $00, $00, $00, $00 // Ball 4 (demo only)
-    .fill 8*3, 0
+    // Start each demo ball in the middle of an equal-width lane.
+    .var laneWidth = floor((ScreenRightEdge - ScreenLeftEdge) / DemoBallCount)
+    .for (var i = 0; i < DemoBallCount; i++) {
+        .byte ScreenLeftEdge + floor(laneWidth / 2) + i * laneWidth, ScreenTopEdge
+        .fill 6, 0
+    }
+    .fill 8 * (7 - DemoBallCount), 0
 }
 
 
