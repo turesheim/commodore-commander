@@ -12,8 +12,13 @@ score_path="$script_dir/src/test/fixtures/effect_with_voice.sidscore"
 test_dir="$(mktemp -d)"
 trap 'rm -rf "$test_dir"' EXIT
 
+mkdir -p "$test_dir/lib"
+cp "$score_path" "$test_dir/theme.sidscore"
+score_path="$test_dir/theme.sidscore"
+echo 'SIDScore("../theme.sidscore", "Music", $3000)' > "$test_dir/lib/music.asm"
 cat > "$test_dir/host.asm" <<'ASM'
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
+#import "lib/music.asm"
 *=$2000 "Host"
 start:
     jsr Music.init
@@ -64,6 +69,22 @@ assert init != play, "init and play resolved to the same address"
 assert len(data) > 0x1002, "generated music was not assembled into the PRG"
 print(f"SIDScore plugin: Music.init=${init:04x}, Music.play=${play:04x}")
 PY
+
+# A stale external build plan must fail instead of assembling the wrong score.
+if java -cp "$classpath" \
+  -Dcc.sidscore.count=1 \
+  "-Dcc.sidscore.0.source=$score_path" \
+  -Dcc.sidscore.0.namespace=Music \
+  '-Dcc.sidscore.0.origin=$4000' \
+  kickass.KickAssembler "$test_dir/host.asm" -odir "$test_dir" \
+  > "$test_dir/mismatch.log" 2>&1; then
+  echo "KickAssembler accepted a mismatched SIDScore macro origin" >&2
+  exit 1
+fi
+grep -Fq 'SIDScore declaration does not match the build plan' "$test_dir/mismatch.log" || {
+  cat "$test_dir/mismatch.log" >&2
+  exit 1
+}
 
 multi_score_path="$script_dir/src/test/fixtures/multiple_tunes_with_effects.sidscore"
 cat > "$test_dir/multi.asm" <<'ASM'

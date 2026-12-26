@@ -249,7 +249,7 @@ test('imported SIDScore subtunes and effects trigger their owning program build'
   }
 });
 
-test('ASM SIDScore declarations work without module JSON in root and included files', async () => {
+test('SIDScore macros work without module JSON in root and included files', async () => {
   const temporaryRoot = await mkdtemp(
     path.join(os.tmpdir(), 'commodore-commander-asm-sidscore-')
   );
@@ -261,7 +261,8 @@ test('ASM SIDScore declarations work without module JSON in root and included fi
     await mkdir(path.join(temporaryRoot, 'lib'), { recursive: true });
     await mkdir(path.join(temporaryRoot, 'music'), { recursive: true });
     await writeFile(gamePath, [
-      '// @sidscore "music/theme.sidscore" as Music at $3000',
+      '.plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"',
+      'SIDScore("music/theme.sidscore", "Music", $3000) // main theme',
       '#import "lib/effects.asm"',
       'start: rts'
     ].join('\n'));
@@ -270,7 +271,8 @@ test('ASM SIDScore declarations work without module JSON in root and included fi
       '*=$2000\nstart: rts\n'
     );
     await writeFile(path.join(temporaryRoot, 'lib', 'effects.asm'), [
-      '  // @SIDScore "../music/other.sidscore" AS Other AT 0x4000',
+      '  SIDScore( "../music/other.sidscore", "Other", 16384 )',
+      '  // SIDScore("../music/ignored.sidscore", "Ignored", $5000)',
       '  // // @sidscore "../music/ignored.sidscore" as Ignored at $5000'
     ].join('\n'));
     await writeFile(musicPath, 'IMPORT "zap.sidscore" AS 2\n');
@@ -346,7 +348,10 @@ test('ASM SIDScore declarations merge with configured modules and diagnose confl
         `${gamePath}:1: SIDScore origin $3000 is already declared in build configuration`
       )
     );
-    await writeFile(gamePath, '// @sidscore "music/new.sidscore" as New\n');
+    await writeFile(gamePath, 'SIDScore("music/new.sidscore", "New", $10000)\n');
+    await assert.rejects(planner.planWorkspaceBuild(temporaryRoot),
+      /SIDScore origin must be between/u);
+    await writeFile(gamePath, 'SIDScore("music/new.sidscore", New, $3000)\n');
     await assert.rejects(
       planner.planWorkspaceBuild(temporaryRoot, undefined, { configuration }),
       (error) => error instanceof Error && error.message.includes(
@@ -355,7 +360,7 @@ test('ASM SIDScore declarations merge with configured modules and diagnose confl
     );
     await writeFile(gamePath, [
       '#if 0',
-      '// @sidscore "music/new.sidscore" as New at $4000',
+      'SIDScore("music/new.sidscore", "New", $4000)',
       '#endif'
     ].join('\n'));
     await assert.rejects(

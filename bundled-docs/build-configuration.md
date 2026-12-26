@@ -99,12 +99,11 @@ The task label must match exactly. When launching from source without a
 
 ## SIDScore modules in Kick Assembler
 
-Declare each SIDScore module in the ASM source, and register the plugin once
-in the root ASM file:
+Register the plugin once in the root ASM file, then call `SIDScore` for each module.
 
 ```asm
-// @sidscore "../music/theme.sidscore" as Music at $3000
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
+SIDScore("../music/theme.sidscore", "Music", $3000)
 
 // In the host's startup code, select tune 1:
 lda #1
@@ -116,16 +115,16 @@ jsr Music.play
 jsr Music.tune2.effect_Zap
 ```
 
-The ASM declaration gives the score path relative to the declaring source
-file, its label namespace, and its C64 origin. It must be unconditional, outside
-`#if` blocks. It stays a legal Kick Assembler comment; the build runner reads it
-before assembly. No `sidScoreModules` JSON
-setting is needed. The build runner loads the bundled third-party plugin and
-SIDScore exporter, which generate and assemble the module during the Kick
-Assembler build. The origin sets the module's starting address; the host must leave
-room there for the generated code and data. The exact source assembled is
-written to `out/debug/generated/sidscore/Music.asm` in this example, and debug
-information points to it. No separate generation command or `#import` is
+Write the macro on a single line outside `#if` blocks. Use a quoted path
+relative to the ASM file containing the call, a quoted label namespace and
+a literal C64 address in decimal or `$`-prefixed hex. Commander reads the
+arguments before assembly and tracks changes to the score and its imports.
+The older `// @sidscore` syntax and `sidScoreModules` task settings also
+work. Declare each module only once.
+
+Leave room at the chosen address for the generated code and data.
+The plugin writes `generated/sidscore/Music.asm` under the program's output
+directory and points the debugger to that file. No separate generation command or `#import` is
 needed. External Kick Assembler invocations must supply the plugin and
 SIDScore jars on the Java classpath and the module JVM properties described in
 the plugin README in the source repository.

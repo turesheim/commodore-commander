@@ -65,6 +65,6 @@ the shared font.
 
 ## Change the sound
 
-Open [the shared score](../music/games/Ricochet.sidscore) to preview the
+Open [the shared score](Ricochet.sidscore) to preview the
 title, serve, game over, high score and gameplay tunes (1–5). Tunes 6–12
 preview the individual effects. Rebuild the game to hear your edits in play.

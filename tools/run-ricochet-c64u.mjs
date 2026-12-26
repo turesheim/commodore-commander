@@ -16,7 +16,7 @@ function build() {
     execFileSync('java', [
       '-Dsidscore.kickass.jar=' + join(root, 'resources/KickAss.jar'),
       '-jar', join(root, 'resources/sidscore-cli-0.10.0.jar'),
-      join(games, 'Ricochet.sidscore'), '--no-play', '--prg', prg
+      join(root, 'example-workspace/ricohet/Ricochet.sidscore'), '--no-play', '--prg', prg
     ], { cwd: root, stdio: 'inherit' });
     const bytes = readFileSync(prg);
     if (bytes.length <= 2) throw new Error('Empty PRG');
