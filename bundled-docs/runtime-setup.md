@@ -126,3 +126,30 @@ session. Leave the password field blank to keep the password for the
 entered address. To clear it, use **Set Network Password** and submit
 an empty password. Clear it before retiring an address.
 See [hardware launches](build-configuration.md#run-a-kickassembler-program-on-c64-ultimate) for KickAssembler. See [hardware playback](introduction_to_sidscore.md#hardware-playback) for SIDScore and SID files.
+
+### Device view and machine controls
+
+Choose **Run → C64 Ultimate → Show Devices**. Each device shows its host
+and the last PRG it accepted in this session. **Refresh** checks connectivity
+and reads firmware information without interrupting the machine. After one
+minute or a failed request, refresh again to enable machine controls. The
+view keeps the last known firmware visible while offline.
+
+- **Pause** stops the CPU. Hardware timers can keep running. **Resume**
+  releases the CPU.
+- **Reset** restarts the C64 with the current cartridge. **Reboot** reloads
+  the configured cartridge before resetting. Both discard the running program.
+- **Run last PRG** sends the current contents of the last accepted local
+  file. It does not rebuild the program. If the file was moved or deleted,
+  build again or select another PRG.
+- **Run cartridge** starts a local C64 CRT image and resets the machine.
+  You can also right-click a CRT in Explorer and choose **Run cartridge
+  on C64 Ultimate…**. Commander accepts images up to 16 MiB. The hardware
+  determines which cartridge types work. Use **Reboot** to restore the
+  configured cartridge.
+
+Check the destination before confirming. A successful request means the
+device accepted the command. Commander does not monitor CPU execution.
+An unsupported endpoint disables that control for the session until a
+refresh detects changed firmware or API version. If the connection drops,
+check the device before trying again. Refresh never repeats a command.

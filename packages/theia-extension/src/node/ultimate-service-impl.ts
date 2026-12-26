@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deviceHost, sidSongs, UltimateClient } from '@commodore-commander/ultimate-runtime';
+import { deviceHost, sidSongs, UltimateClient, UnsupportedOperation, type MachineCommand } from '@commodore-commander/ultimate-runtime';
 import { KeyStoreService } from '@theia/core/lib/common/key-store';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import type { UltimateService } from '../common/ultimate-service';
@@ -41,18 +41,37 @@ export class UltimateServiceImpl implements UltimateService {
     await (await this.#client(host)).playSid(bytes, filename, song);
   }
 
+  async machine(host: string, command: MachineCommand): Promise<boolean> {
+    return supported((await this.#client(host)).machine(command));
+  }
+
+  async runCrt(host: string, resourceUri: string): Promise<boolean> {
+    const { bytes, filename } = await localFile(resourceUri, '.crt');
+    return supported((await this.#client(host)).runCrt(bytes, filename));
+  }
+
   async runPrg(host: string, resourceUri: string): Promise<void> {
     const { bytes, filename } = await localFile(resourceUri, '.prg');
     await (await this.#client(host)).runPrg(bytes, filename);
   }
 }
 
-async function localFile(resourceUri: string, extension: '.sid' | '.prg') {
+async function supported(operation: Promise<void>): Promise<boolean> {
+  try {
+    await operation;
+    return true;
+  } catch (error) {
+    if (error instanceof UnsupportedOperation) return false;
+    throw error;
+  }
+}
+
+async function localFile(resourceUri: string, extension: '.sid' | '.prg' | '.crt') {
   const path = fileURLToPath(resourceUri);
   const kind = extension.slice(1).toUpperCase();
   if (extname(path).toLowerCase() !== extension) throw new Error(`Select a local ${kind} file.`);
   const file = await stat(path);
-  const maxSize = extension === '.sid' ? 65538 + 124 : 65538;
+  const maxSize = extension === '.crt' ? 16 * 1024 * 1024 : extension === '.sid' ? 65538 + 124 : 65538;
   if (!file.isFile() || file.size > maxSize) throw new Error(`Invalid ${kind} file or size.`);
   return { bytes: await readFile(path), filename: basename(path) };
 }
