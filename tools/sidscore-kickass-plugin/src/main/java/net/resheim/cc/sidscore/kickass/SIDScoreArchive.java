@@ -17,6 +17,10 @@ import java.util.List;
 import java.util.Set;
 
 import kickass.plugins.interf.IPlugin;
+import kickass.plugins.interf.general.IEngine;
+import kickass.plugins.interf.general.IValue;
+import kickass.plugins.interf.macro.IMacro;
+import kickass.plugins.interf.macro.MacroDefinition;
 import kickass.plugins.interf.archive.IArchive;
 import kickass.plugins.interf.autoincludefile.AutoIncludeFileDefinition;
 import kickass.plugins.interf.autoincludefile.IAutoIncludeFile;
@@ -35,7 +39,8 @@ public final class SIDScoreArchive implements IArchive {
   @Override
   public List<IPlugin> getPluginObjects() {
     int count = readCount();
-    List<IPlugin> plugins = new ArrayList<>(count);
+    List<IPlugin> plugins = new ArrayList<>(count + 1);
+    List<ModuleSettings> modules = new ArrayList<>(count);
     Set<String> namespaces = new HashSet<>();
     Set<Integer> origins = new HashSet<>();
     Set<Path> generatedPaths = new HashSet<>();
@@ -50,8 +55,10 @@ public final class SIDScoreArchive implements IArchive {
       if (settings.generatedAsm() != null && !generatedPaths.add(settings.generatedAsm())) {
         throw configurationError("duplicate generatedAsm path " + settings.generatedAsm());
       }
+      modules.add(settings);
       plugins.add(new SIDScoreAutoIncludeFile(settings));
     }
+    plugins.add(new SIDScoreMacro(modules));
     return plugins;
   }
 
@@ -162,6 +169,48 @@ public final class SIDScoreArchive implements IArchive {
   }
 
   private record ModuleSettings(Path source, String namespace, int origin, Path generatedAsm) {}
+
+  // The auto-include publishes labels before KickAssembler evaluates macros.
+  // Check the declaration against the build plan without emitting a second copy.
+  private static final class SIDScoreMacro implements IMacro {
+    private final MacroDefinition definition = new MacroDefinition();
+    private final List<ModuleSettings> modules;
+
+    SIDScoreMacro(List<ModuleSettings> modules) {
+      definition.setName("SIDScore");
+      this.modules = List.copyOf(modules);
+    }
+
+    @Override
+    public MacroDefinition getDefinition() {
+      return definition;
+    }
+
+    @Override
+    public byte[] execute(IValue[] args, IEngine engine) {
+      if (args.length != 3 || !args[0].hasStringRepresentation()
+          || !args[1].hasStringRepresentation() || !args[2].hasIntRepresentation()) {
+        engine.error("Expected SIDScore(\"relative/path.sidscore\", \"Music\", $3000)");
+        return new byte[0];
+      }
+      Path source = engine.getFile(args[0].getString()).toPath().toAbsolutePath().normalize();
+      String namespace = args[1].getString();
+      int origin = args[2].getInt();
+      try {
+        for (ModuleSettings module : modules) {
+          if (module.namespace().equals(namespace) && module.origin() == origin
+              && Files.isSameFile(module.source(), source)) {
+            return new byte[0];
+          }
+        }
+        engine.error("SIDScore declaration does not match the build plan for " + namespace
+            + " at " + toHex(origin) + " from " + source);
+      } catch (java.io.IOException error) {
+        engine.error("Cannot resolve SIDScore source " + source + " (" + error.getMessage() + ")");
+      }
+      return new byte[0];
+    }
+  }
 
   private static final class SIDScoreAutoIncludeFile implements IAutoIncludeFile {
     private final ModuleSettings settings;

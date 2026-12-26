@@ -1,6 +1,6 @@
 // Three bouncing hardware sprites with SIDScore background music and wall hits.
-// @sidscore "bouncing-balls.sidscore" as Bounces at $3000
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
+SIDScore("bouncing-balls.sidscore", "Bounces", $3000)
 
 // BASIC: 10 SYS (4096)
 *=$0800 "BASIC Start"

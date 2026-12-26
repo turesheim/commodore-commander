@@ -8,8 +8,8 @@
     - Torkild U. Resheim, tur@itema.no
 */
 
-// @sidscore "../music/games/Ricochet.sidscore" as Score at $3000
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
+SIDScore("Ricochet.sidscore", "Score", $3000)
 .var titleScreenBinary = LoadBinary("title.koa", BF_KOALA)
 
 // Keep code directly after the generated module. The level screens fit

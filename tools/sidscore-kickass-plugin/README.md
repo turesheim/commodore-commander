@@ -10,19 +10,20 @@ Compile the Java plugin with `./build.sh`. The script writes
 `resources/sidscore-cli-0.10.0.jar` containing `SIDScoreModuleExporter`.
 `KICKASS_JAR`, `SIDSCORE_JAR`, and `OUTPUT_JAR` can override those paths.
 
-For a Commodore Commander project, declare a module in the root ASM or an
-imported ASM source, then register the plugin in the root:
+Register the plugin once in the root ASM, then call the macro in the root
+or an imported ASM file.
 
 ```asm
-// @sidscore "music/theme.sidscore" as Music at $3000
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
+SIDScore("music/theme.sidscore", "Music", $3000)
 ```
 
-The score path is relative to the ASM file containing the declaration. The
-build runner discovers unconditional declarations before assembly, so no
-`sidScoreModules` JSON setting is needed. Multiple declarations can be used
-when their namespaces and origins differ. Existing JSON module settings remain
-supported.
+Use one unconditional call per line with a relative path, a namespace and
+a decimal or `$`-hex address. Commander resolves the path relative to the
+declaring file and passes the settings to the archive before assembly.
+The macro verifies these settings and emits zero bytes. The auto-include
+provides the module and its labels. Each module needs a distinct namespace
+and origin. Existing `// @sidscore` and `sidScoreModules` settings still work.
 
 The IDE/build runner supplies these JVM properties before KickAssembler starts:
 

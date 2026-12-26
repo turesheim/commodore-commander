@@ -20,6 +20,8 @@ import {
 import { DEFAULT_KICK_ASSEMBLER_EXCLUDED_DIRECTORY_NAMES } from '../project/kick-assembler-source-discovery.ts';
 
 const SID_SCORE_DIRECTIVE = /^\s*\/\/\s*@sidscore\b/iu;
+const SID_SCORE_MACRO = /^\s*SIDScore\s*\(/u;
+const SID_SCORE_CALL = /^\s*SIDScore\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*,\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*,\s*(\$[0-9a-fA-F]+|[0-9]+)\s*\)\s*(?:\/\/.*)?$/u;
 const SID_SCORE_DECLARATION = /^\s*\/\/\s*@sidscore\s+"((?:\\["\\]|[^"\\])*)"\s+as\s+([A-Za-z_][A-Za-z0-9_]*)\s+at\s+(\$[0-9a-f]+|0x[0-9a-f]+|[0-9]+)\s*$/iu;
 
 interface SidScoreModuleDeclaration {
@@ -385,18 +387,19 @@ async function collectSidScoreModuleDeclarations(
       } else if (/^\s*#endif\b/iu.test(line)) {
         conditionalDepth = Math.max(0, conditionalDepth - 1);
       }
-      if (!SID_SCORE_DIRECTIVE.test(line)) {
+      const macro = SID_SCORE_MACRO.test(line);
+      if (!macro && !SID_SCORE_DIRECTIVE.test(line)) {
         continue;
       }
       const location = `${assemblyPath}:${index + 1}`;
       if (conditionalDepth > 0) {
         throw new Error(`${location}: SIDScore declarations must be unconditional.`);
       }
-      const match = SID_SCORE_DECLARATION.exec(line);
+      const match = (macro ? SID_SCORE_CALL : SID_SCORE_DECLARATION).exec(line);
       if (!match) {
         throw new Error(
           `${location}: invalid SIDScore declaration; expected ` +
-          '// @sidscore "relative/path.sidscore" as Namespace at $3000.'
+          'SIDScore("relative/path.sidscore", "Namespace", $3000).'
         );
       }
       const sourceSpecifier = match[1]!.replace(/\\(["\\])/gu, '$1');

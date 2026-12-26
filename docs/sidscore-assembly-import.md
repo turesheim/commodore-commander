@@ -7,13 +7,12 @@ through two small components. SIDScore generates relocatable assembly via
 the host program's ordinary Kick Assembler invocation. Kick Assembler itself
 is unchanged. This uses its documented [Java plugin and auto-include API](https://www.theweb.dk/KickAssembler/webhelp/content/ch17s05s06.html).
 
-Declare the score in the ASM source. The path is relative to the file containing
-the declaration; the namespace and origin are the generated module's label
-prefix and C64 load address:
+Register the plugin once at the top of the root ASM file. Call `SIDScore`
+with the relative score path, the label namespace and the C64 load address.
 
 ```asm
-// @sidscore "../music/theme.sidscore" as Music at $3000
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
+SIDScore("../music/theme.sidscore", "Music", $3000)
 
 // In initialization, select tune 1:
 lda #1
@@ -26,18 +25,17 @@ jsr Music.play
 jsr Music.tune2.effect_Zap
 ```
 
-The source-local `// @sidscore` declaration is read before assembly and remains
-a legal Kick Assembler comment. No `sidScoreModules` entry in a JSON file is
-needed. Add one unconditional declaration per module, in the root ASM or an
-unconditionally imported ASM file, with a distinct namespace and origin for
-each. The scanner rejects declarations inside `#if` blocks. Register the plugin
-once in the root ASM. The existing `sidScoreModules` build setting remains
-available for projects that already use it; mixing both forms is allowed when
-namespaces and origins do not conflict.
+Write each call on its own line in the root ASM file or an unconditional
+import. The path is relative to the file containing the call. Use quoted
+literal strings and a decimal or `$`-hex address. Each module needs its own
+namespace and origin. Commander rejects calls inside `#if` blocks.
 
-The headless builder can assemble such a project without any build JSON. The
-IDE still creates its general build configuration for profiles and launch
-settings on first use; SIDScore modules need no entry in that file.
+Commander reads the calls before assembly to track dependencies and supply
+the plugin with module settings. The plugin auto-includes each module so
+Kick Assembler can resolve its labels. The macro checks all three arguments
+against the build plan and emits no extra bytes. Older `// @sidscore`
+declarations and `sidScoreModules` task settings still work. Declare each
+module only once.
 
 The build runner launches Kick Assembler with the KickAss, SIDScore, and plugin
 jars on the Java classpath, passing each discovered module through JVM
