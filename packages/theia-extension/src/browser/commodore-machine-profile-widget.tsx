@@ -1,3 +1,4 @@
+import { machineButtonStyle, MachineViewLayout } from './machine-view-layout';
 import type { CommodoreMachineLaunchConfiguration } from '@commodore-commander/language-support/runtime';
 import type { UltimateProfile } from '../common/ultimate-service';
 import { DEVICES, UltimateContribution } from './ultimate-contribution';
@@ -121,7 +122,6 @@ interface VirtualKeyboardDragState {
 const MOUSE_CAPTURE_MAX_RELATIVE_DELTA = 63;
 const MOUSE_CAPTURE_MIN_RELATIVE_DELTA = 2;
 const MOUSE_CAPTURE_JITTER_HOLD_MS = 120;
-const VICE_MENU_HINT_HEIGHT = 20;
 
 @injectable()
 export class CommodoreMachineProfileWidget
@@ -344,134 +344,117 @@ export class CommodoreMachineProfileWidget
         : '4 / 3';
     const emptyStateText = this.emptyStateText();
 
-    return (
-      <div
-        className='cc-machine-profile'
-        style={styles.container}
+    const selector = (
+      <select
+        aria-label='Active Commodore machine'
+        disabled={machineSelectorDisabled}
+        onChange={this.changeMachineProfile}
+        style={styles.machineSelect}
+        title={
+          machineSelectorDisabled
+            ? 'Machine profile is locked while the emulator is starting or debugging.'
+            : 'Select active Commodore machine'
+        }
+        value={device ? 'ultimate:' + device.id : profile.id}
       >
-        <div style={styles.header}>
-          <div style={styles.heading}>
-            <select
-              aria-label='Active Commodore machine'
-              disabled={machineSelectorDisabled}
-              onChange={this.changeMachineProfile}
-              style={styles.machineSelect}
-              title={
-                machineSelectorDisabled
-                  ? 'Machine profile is locked while the emulator is starting or debugging.'
-                  : 'Select active Commodore machine'
-              }
-              value={device ? 'ultimate:' + device.id : profile.id}
-            >
-              {COMMODORE_MACHINE_PROFILES.map((machineProfile) => (
-                <option
-                  key={machineProfile.id}
-                  value={machineProfile.id}
-                >
-                  {machineProfile.displayName}
-                </option>
-              ))}
-              {this.devices.length > 0 && <optgroup label="C64 Ultimate">
-                {this.devices.map(item => <option key={item.id} disabled={isPowered}
-                  value={'ultimate:' + item.id}>{item.name} · {item.host}</option>)}
-              </optgroup>}
-            </select>
-          </div>
-          {!device && <div style={styles.controls}>
-            <div
-              style={{
-                ...styles.frameRate,
-                ...(!isPowered ? styles.frameRateDisabled : {})
-              }}
-              title='Displayed emulator frame rate'
-            >
-              FPS {this.frameRate === undefined ? '--' : Math.round(this.frameRate)}
-            </div>
-            <button
-              aria-checked={isPowered}
-              aria-label={isPowered ? 'Turn active machine off' : 'Turn active machine on'}
-              className='cc-machine-power-switch'
-              role='switch'
-              title={isPowered ? 'Turn active machine off' : 'Turn active machine on'}
-              disabled={this.starting}
-              onClick={this.togglePower}
-              style={{
-                ...styles.powerSwitch,
-                ...(isPowered ? styles.powerSwitchOn : styles.powerSwitchOff),
-                ...(this.starting ? styles.powerSwitchDisabled : {})
-              }}
-            >
-              <span
-                aria-hidden='true'
-                style={{
-                  ...styles.powerSwitchThumb,
-                  ...(isPowered ? styles.powerSwitchThumbOn : styles.powerSwitchThumbOff)
-                }}
-              />
-            </button>
-            <button
-              className='theia-button secondary'
-              title={this.mouseCaptured
-                ? `Release mouse capture. Press ${this.viceMenuShortcutLabel()} to open the VICE menu without leaving capture mode. Press ESC to exit capture mode.`
-                : `Capture mouse in the emulator canvas. Press ${this.viceMenuShortcutLabel()} to open the VICE menu. Press ESC to exit capture mode.`}
-              disabled={!isPowered || this.starting}
-              onMouseDown={this.handleMouseCaptureButtonMouseDown}
-              style={styles.button}
-            >
-              <span className={codicon(this.mouseCaptured ? 'unlock' : 'lock')} />
-              {this.mouseCaptured ? 'RELEASE' : 'CAPTURE'}
-            </button>
-            <button
-              className='theia-button secondary'
-              title='Reset active machine'
-              disabled={!isPowered || this.starting}
-              onClick={this.resetMachine}
-              style={styles.button}
-            >
-              <span className={codicon('debug-restart')} />
-              RESET
-            </button>
-          </div>}
-        </div>
-
-        {device ? <UltimateMonitorView key={device.host} host={device.host} service={this.ultimate}
-          warn={message => void this.messages.warn(message)} /> : <div
-          className='cc-machine-vice-screen'
-          ref={this.setScreenRef}
-          style={styles.screen}
-          onMouseDown={this.handleScreenMouseDown}
-        >
-          <div
-            style={{
-              ...styles.viewport,
-              ...this.canvasDisplayStyle(),
-              aspectRatio
-            }}
+        {COMMODORE_MACHINE_PROFILES.map((machineProfile) => (
+          <option
+            key={machineProfile.id}
+            value={machineProfile.id}
           >
-            <canvas
-              ref={this.setCanvasRef}
-              tabIndex={0}
-              role='application'
-              aria-label='Embedded VICE'
-              onKeyDown={this.handleKeyDown}
-              onKeyUp={this.handleKeyUp}
-              onMouseDown={this.handleCanvasMouseDown}
-              style={styles.canvas}
-            />
-            {!this.frame && emptyStateText && (
-              <div style={styles.emptyState}>
-                {emptyStateText}
-              </div>
-            )}
-            {this.virtualKeyboardVisible && isPowered && !this.starting && (
-              this.renderVirtualKeyboardOverlay(profile)
-            )}
-          </div>
-          <div style={styles.menuHint}>
-            {`Keyboard ${this.virtualKeyboardShortcutLabel()} · Menu ${this.viceMenuShortcutLabel()}`}
-          </div>
-        </div>}
-      </div>
+            {machineProfile.displayName}
+          </option>
+        ))}
+        {this.devices.length > 0 && <optgroup label="C64 Ultimate">
+          {this.devices.map(item => <option key={item.id} disabled={isPowered}
+            value={'ultimate:' + item.id}>{item.name} · {item.host}</option>)}
+        </optgroup>}
+      </select>
+    );
+    if (device) {
+      return <UltimateMonitorView key={device.host} selector={selector} host={device.host}
+        service={this.ultimate} warn={message => void this.messages.warn(message)} />;
+    }
+
+    const controls = (
+      <>
+        <button
+          aria-checked={isPowered}
+          aria-label={isPowered ? 'Turn active machine off' : 'Turn active machine on'}
+          className='cc-machine-power-switch'
+          role='switch'
+          title={isPowered ? 'Turn active machine off' : 'Turn active machine on'}
+          disabled={this.starting}
+          onClick={this.togglePower}
+          style={{
+            ...styles.powerSwitch,
+            ...(isPowered ? styles.powerSwitchOn : styles.powerSwitchOff),
+            ...(this.starting ? styles.powerSwitchDisabled : {})
+          }}
+        >
+          <span
+            aria-hidden='true'
+            style={{
+              ...styles.powerSwitchThumb,
+              ...(isPowered ? styles.powerSwitchThumbOn : styles.powerSwitchThumbOff)
+            }}
+          />
+        </button>
+        <button
+          className='theia-button secondary'
+          title={this.mouseCaptured
+            ? `Release mouse capture. Press ${this.viceMenuShortcutLabel()} to open the VICE menu without leaving capture mode. Press ESC to exit capture mode.`
+            : `Capture mouse in the emulator canvas. Press ${this.viceMenuShortcutLabel()} to open the VICE menu. Press ESC to exit capture mode.`}
+          disabled={!isPowered || this.starting}
+          onMouseDown={this.handleMouseCaptureButtonMouseDown}
+          style={machineButtonStyle}
+        >
+          <span className={codicon(this.mouseCaptured ? 'unlock' : 'lock')} />
+          {this.mouseCaptured ? 'RELEASE' : 'CAPTURE'}
+        </button>
+        <button
+          className='theia-button secondary'
+          title='Reset active machine'
+          disabled={!isPowered || this.starting}
+          onClick={this.resetMachine}
+          style={machineButtonStyle}
+        >
+          <span className={codicon('debug-restart')} />
+          RESET
+        </button>
+      </>
+    );
+    return (
+      <MachineViewLayout selector={selector} controls={controls} fps={this.frameRate}
+        details={`Keyboard ${this.virtualKeyboardShortcutLabel()} · Menu ${this.viceMenuShortcutLabel()}`}
+        screenClass="cc-machine-vice-screen" screenRef={this.setScreenRef} onMouseDown={this.handleScreenMouseDown}>
+        <div
+          style={{
+            ...styles.viewport,
+            ...this.canvasDisplayStyle(),
+            aspectRatio
+          }}
+        >
+          <canvas
+            ref={this.setCanvasRef}
+            tabIndex={0}
+            role='application'
+            aria-label='Embedded VICE'
+            onKeyDown={this.handleKeyDown}
+            onKeyUp={this.handleKeyUp}
+            onMouseDown={this.handleCanvasMouseDown}
+            style={styles.canvas}
+          />
+          {!this.frame && emptyStateText && (
+            <div style={styles.emptyState}>
+              {emptyStateText}
+            </div>
+          )}
+          {this.virtualKeyboardVisible && isPowered && !this.starting && (
+            this.renderVirtualKeyboardOverlay(profile)
+          )}
+        </div>
+      </MachineViewLayout>
     );
   }
 
@@ -1126,7 +1109,7 @@ export class CommodoreMachineProfileWidget
       this.frame.width,
       this.frame.height,
       this.screenElement.clientWidth,
-      this.screenElement.clientHeight - VICE_MENU_HINT_HEIGHT
+      this.screenElement.clientHeight
     );
   }
 
@@ -2342,27 +2325,6 @@ function CommodoreLogoMark(
 }
 
 const styles = {
-  container: {
-    display: 'flex',
-    flexDirection: 'column',
-    height: '100%',
-    minHeight: 0,
-    overflow: 'hidden',
-    color: 'var(--theia-foreground)',
-    background: 'var(--theia-editor-background)'
-  } satisfies React.CSSProperties,
-  header: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    padding: '8px 10px',
-    borderBottom: '1px solid var(--theia-panel-border)'
-  } satisfies React.CSSProperties,
-  heading: {
-    minWidth: 0,
-    flex: '0 1 240px'
-  } satisfies React.CSSProperties,
   machineSelect: {
     width: '100%',
     maxWidth: 240,
@@ -2375,22 +2337,6 @@ const styles = {
     font: 'inherit',
     fontSize: 13,
     lineHeight: '22px'
-  } satisfies React.CSSProperties,
-  frameRate: {
-    color: 'var(--theia-descriptionForeground)',
-    fontSize: 12,
-    lineHeight: '22px',
-    minWidth: 46,
-    whiteSpace: 'nowrap'
-  } satisfies React.CSSProperties,
-  frameRateDisabled: {
-    color: 'var(--theia-disabledForeground)'
-  } satisfies React.CSSProperties,
-  controls: {
-    display: 'flex',
-    flexShrink: 0,
-    alignItems: 'center',
-    gap: 6
   } satisfies React.CSSProperties,
   powerSwitch: {
     position: 'relative',
@@ -2436,29 +2382,10 @@ const styles = {
   powerSwitchThumbOn: {
     transform: 'translateX(20px)'
   } satisfies React.CSSProperties,
-  button: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-    minWidth: 58,
-    justifyContent: 'center'
-  } satisfies React.CSSProperties,
-  screen: {
-    position: 'relative',
-    flex: 1,
-    minHeight: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    overflow: 'auto',
-    padding: 0,
-    background: 'var(--theia-editor-background)'
-  } satisfies React.CSSProperties,
   viewport: {
     position: 'relative',
     maxWidth: '100%',
-    maxHeight: 'calc(100% - 20px)',
+    maxHeight: '100%',
     width: '100%',
     height: 'auto',
     flexShrink: 1,
@@ -2486,14 +2413,6 @@ const styles = {
     color: 'var(--theia-disabledForeground)',
     fontSize: 18,
     letterSpacing: 0
-  } satisfies React.CSSProperties,
-  menuHint: {
-    flexShrink: 0,
-    minHeight: 20,
-    lineHeight: '20px',
-    color: 'var(--theia-descriptionForeground)',
-    fontSize: 11,
-    textAlign: 'center'
   } satisfies React.CSSProperties,
   virtualKeyboardOverlay: {
     position: 'absolute',

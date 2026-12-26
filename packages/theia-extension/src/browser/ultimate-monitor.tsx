@@ -1,3 +1,4 @@
+import { machineButtonStyle, MachineViewLayout } from './machine-view-layout';
 import * as React from 'react';
 import type { MonitorFrame } from '@commodore-commander/ultimate-runtime';
 import type { UltimateService } from '../common/ultimate-service';
@@ -88,21 +89,24 @@ export class Presentation {
 }
 
 interface Props {
+  selector: React.ReactNode;
   service: Pick<UltimateService, 'startMonitor' | 'readMonitor' | 'stopMonitor'>;
   host: string;
   warn: (error: string) => void;
 }
 
-export function UltimateMonitorView({ service, host, warn }: Props): React.ReactElement {
+export function UltimateMonitorView({ selector, service, host, warn }: Props): React.ReactElement {
   const canvas = React.useRef<HTMLCanvasElement>(null);
   const current = React.useRef<{ presentation: Presentation; token?: string }>();
   const [state, setState] = React.useState<'idle' | 'starting' | 'live' | 'stopping'>('idle');
   const [muted, setMuted] = React.useState(false);
+  const [fps, setFps] = React.useState<number>();
   const [status, setStatus] = React.useState('');
 
   function release(): void {
     const session = current.current;
     setStatus('');
+    setFps(undefined);
     current.current = undefined;
     session?.presentation.close();
     if (session?.token) {
@@ -146,7 +150,8 @@ export function UltimateMonitorView({ service, host, warn }: Props): React.React
         presentation.enqueue(frame);
         const elapsed = performance.now() - since;
         if (elapsed >= 1000) {
-          setStatus(`${Math.round(presentation.frames * 1000 / elapsed)} FPS · ${frame.dropped} frames dropped · ${presentation.underruns} audio underruns`);
+          setFps(presentation.frames * 1000 / elapsed);
+          setStatus(`${frame.dropped} frames dropped · ${presentation.underruns} audio underruns`);
           presentation.frames = 0;
           since += elapsed;
         }
@@ -157,13 +162,13 @@ export function UltimateMonitorView({ service, host, warn }: Props): React.React
     }
   }
 
-  return <>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px' }}>
-      <button className="theia-button" disabled={state === 'starting' || state === 'stopping'}
+  const controls = (
+    <>
+      <button style={machineButtonStyle} className="theia-button" disabled={state === 'starting' || state === 'stopping'}
         onClick={state === 'idle' ? start : release}>
         {{ idle: 'Start monitoring', starting: 'Connecting…', live: 'Stop monitoring', stopping: 'Stopping…' }[state]}
       </button>
-      <button className="theia-button secondary" aria-label="Mute monitor audio" aria-pressed={muted}
+      <button style={machineButtonStyle} className="theia-button secondary" aria-label="Mute monitor audio" aria-pressed={muted}
         title={muted ? 'Unmute monitor audio' : 'Mute monitor audio'}
         onClick={() => {
           current.current?.presentation.setMuted(!muted);
@@ -172,15 +177,15 @@ export function UltimateMonitorView({ service, host, warn }: Props): React.React
         <span aria-hidden="true" className={muted ? 'codicon codicon-mute' : 'codicon codicon-unmute'} />
         {muted ? ' Unmute' : ' Mute'}
       </button>
-    </div>
-    <div style={{ paddingInline: 10 }}>
-      {state === 'idle' && <p>Monitor {host} on a trusted LAN. Starting video disables debug streaming
-        and can redirect another receiver. Use a free device.</p>}
-    </div>
-    <canvas width={384} height={272} ref={canvas} aria-label="C64 Ultimate video"
-      style={{ display: state === 'live' ? 'block' : 'none', width: '100%', flex: 1, minHeight: 0,
-        objectFit: 'contain', objectPosition: 'center top', imageRendering: 'pixelated' }} />
-    <div role="status" style={{ paddingInline: 10, lineHeight: '20px', fontSize: 12,
-      color: 'var(--theia-descriptionForeground)' }}>{status}</div>
-  </>;
+    </>
+  );
+  return (
+    <MachineViewLayout selector={selector} controls={controls} fps={fps} details={<span role="status">{status}</span>}>
+      {state === 'idle' && <p style={{ paddingInline: 10 }}>Monitor {host} on a trusted LAN. Starting video disables
+        debug streaming and can redirect another receiver. Use a free device.</p>}
+      <canvas width={384} height={272} ref={canvas} aria-label="C64 Ultimate video"
+        style={{ display: state === 'live' ? 'block' : 'none', width: '100%', flex: 1, minHeight: 0,
+          objectFit: 'contain', objectPosition: 'center top', imageRendering: 'pixelated' }} />
+    </MachineViewLayout>
+  );
 }
