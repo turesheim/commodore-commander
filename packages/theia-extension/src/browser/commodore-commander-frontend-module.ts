@@ -395,6 +395,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bind(CommandContribution).toService(
     CommodoreViceLaunchConfigurationContribution
   );
+  bind(MenuContribution).toService(CommodoreViceLaunchConfigurationContribution);
   bind(CommodoreDebugWatchContribution).toSelf().inSingletonScope();
   bind(CommandContribution).toService(CommodoreDebugWatchContribution);
   bind(MenuContribution).toService(CommodoreDebugWatchContribution);

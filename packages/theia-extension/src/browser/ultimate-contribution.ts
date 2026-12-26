@@ -81,19 +81,25 @@ export class UltimateContribution implements CommandContribution {
     void this.messages.info(`Added ${name}. Use C64 Ultimate: Test Connection to check the device.`);
   }
 
-  private async choose(): Promise<UltimateProfile | undefined> {
+  private async choose(id?: string): Promise<UltimateProfile | undefined> {
     const profiles = await this.profiles();
     if (!profiles.length) throw new Error('Run C64 Ultimate: Add Device first.');
+    if (id !== undefined) {
+      const profile = profiles.find(p => p.id === id);
+      if (!profile) throw new Error('Unknown C64 Ultimate device ID. Check user settings.');
+      return profile;
+    }
     const selected = await this.input.pick(profiles.map(value => ({
       label: value.name, description: value.host, value
     })), { placeHolder: 'Select a C64 Ultimate' });
     return selected?.value;
   }
 
-  runPrg(uri: URI): Promise<void> {
+  runPrg(uri: URI, deviceId?: string, prepare?: () => Promise<void>): Promise<void> {
     return this.perform(async () => {
-      const device = await this.choose();
+      const device = await this.choose(deviceId);
       if (!device) return;
+      await this.service.validateHost(device.host);
       const target = `${device.name} (${device.host})`;
       const confirmed = await new ConfirmDialog({
         title: 'Run on C64 Ultimate',
@@ -101,6 +107,7 @@ export class UltimateContribution implements CommandContribution {
         ok: 'Reset and Run', cancel: 'Cancel'
       }).open();
       if (!confirmed) return;
+      await prepare?.();
       await this.service.runPrg(device.host, uri.toString());
       void this.messages.info(`${target} accepted ${uri.path.base} for execution.`);
     });

@@ -1,7 +1,11 @@
-import { ConfirmDialog } from '@theia/core/lib/browser';
+import { TaskService } from '@theia/task/lib/browser/task-service';
+import { NavigatorContextMenu } from '@theia/navigator/lib/browser/navigator-contribution';
+import { UltimateContribution } from './ultimate-contribution';
+import { buildFreshPrg, selectUltimateProgram, ULTIMATE_TYPE } from '../common/ultimate-launch';
+import { ApplicationShell, ConfirmDialog } from '@theia/core/lib/browser';
 import {
   CommandContribution,
-  CommandRegistry
+  CommandRegistry, MenuContribution, MenuModelRegistry, SelectionService, UriSelection
 } from '@theia/core/lib/common';
 import { MessageService } from '@theia/core/lib/common/message-service';
 import {
@@ -53,8 +57,13 @@ const DEFAULT_TASKS_VERSION = '2.0.0';
 
 @injectable()
 export class CommodoreViceLaunchConfigurationContribution
-  implements CommandContribution
+  implements CommandContribution, MenuContribution
 {
+  @inject(UltimateContribution) protected readonly ultimate!: UltimateContribution;
+  @inject(ApplicationShell) protected readonly shell!: ApplicationShell;
+  @inject(TaskService) protected readonly tasks!: TaskService;
+  @inject(SelectionService) protected readonly selection!: SelectionService;
+
   @inject(EditorManager)
   protected readonly editorManager!: EditorManager;
 
@@ -82,19 +91,92 @@ export class CommodoreViceLaunchConfigurationContribution
   @inject(CommodoreMachineProfileSelectionService)
   protected readonly machineProfileSelection!: CommodoreMachineProfileSelectionService;
 
+  registerMenus(menus: MenuModelRegistry): void {
+    menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
+      commandId: 'commodoreCommander.ultimate.buildAndRun', order: '1_ultimate_build'
+    });
+  }
+
   registerCommands(commands: CommandRegistry): void {
-    commands.registerHandler(DebugCommands.START.id, {
-      execute: () => this.startFromActiveAssembler(false),
-      isEnabled: (config?: unknown) =>
-        !DebugSessionOptions.is(config) &&
-        Boolean(this.getActiveAssemblerContext())
+    const source = (arg?: unknown) => {
+      const uri = arg instanceof URI ? arg : UriSelection.getUri(this.selection.selection)
+        ?? this.editorManager.currentEditor?.editor.uri;
+      return uri?.scheme === 'file' && isKickAssemblerFileExtension(uri.path.ext) ? uri : undefined;
+    };
+    commands.registerCommand({
+      id: 'commodoreCommander.ultimate.buildAndRun', category: 'Commodore Commander',
+      label: 'Build and Run on C64 Ultimate…'
+    }, {
+      isVisible: arg => Boolean(source(arg)),
+      isEnabled: arg => Boolean(source(arg)),
+      execute: arg => this.startUltimate(source(arg))
     });
-    commands.registerHandler(DebugCommands.START_NO_DEBUG.id, {
-      execute: () => this.startFromActiveAssembler(true),
-      isEnabled: (config?: unknown) =>
-        !DebugSessionOptions.is(config) &&
-        Boolean(this.getActiveAssemblerContext())
-    });
+
+    for (const [command, noDebug] of [[DebugCommands.START, false], [DebugCommands.START_NO_DEBUG, true]] as const) {
+      commands.registerHandler(command.id, {
+        isEnabled: (config?: unknown) => Boolean(this.hardwareOptions(config)) ||
+          (!DebugSessionOptions.is(config) && Boolean(this.getActiveAssemblerContext())),
+        execute: (config?: unknown) => {
+          const hardware = this.hardwareOptions(config);
+          if (!hardware) return this.startFromActiveAssembler(noDebug);
+          if (!noDebug) {
+            void this.messageService.warn('Use Run Without Debugging for C64 Ultimate. Select VICE for debugging.');
+            return;
+          }
+          return this.startUltimate(undefined, hardware);
+        }
+      });
+    }
+  }
+
+  private hardwareOptions(arg: unknown): DebugConfigurationSessionOptions | undefined {
+    const options = DebugSessionOptions.is(arg) ? arg : this.debugConfigurations.current;
+    return DebugSessionOptions.isConfiguration(options) && options.configuration.type === ULTIMATE_TYPE
+      ? options : undefined;
+  }
+
+  private async startUltimate(source?: URI, options?: DebugConfigurationSessionOptions): Promise<void> {
+    try {
+      const root = options?.workspaceFolderUri ? new URI(options.workspaceFolderUri)
+        : source && this.workspaceService.getWorkspaceRootUri(source);
+      if (!root || root.scheme !== 'file') throw new Error('Select a local workspace program.');
+      const workspaceRootUri = root.toString();
+      const config = options?.configuration;
+      if (config && (config.request !== 'launch' || typeof config.device !== 'string' ||
+        !config.device.trim() || typeof config.program !== 'string' || !config.program.trim())) {
+        throw new Error('A C64 Ultimate launch requires a device ID and a program path.');
+      }
+      await this.shell.saveAll();
+      if (this.shell.canSaveAll()) throw new Error('Save your changes before building.');
+      const program = config
+        ? selectUltimateProgram((await this.buildService.getWorkspaceBuildConfiguration({ workspaceRootUri })).programs,
+          uri => this.toComparableProgramPath(uri, root) === this.toComparableProgramPath(config.program, root))
+        : await this.buildService.getRunProgram({ workspaceRootUri, resourceUri: source!.toString() });
+      if (program.machineConfiguration && program.machineConfiguration.profile !== 'c64') {
+        throw new Error('The selected program targets a different machine.');
+      }
+      const output = new URI(program.runProgramUri);
+      if (output.scheme !== 'file' || output.path.ext.toLowerCase() !== '.prg') {
+        throw new Error('The selected program needs a local PRG output.');
+      }
+      const revision = async () => {
+        if (!await this.fileService.exists(output)) return undefined;
+        return (await this.fileService.resolve(output, { resolveMetadata: true })).etag;
+      };
+      await this.ultimate.runPrg(output, config?.device, () => buildFreshPrg(revision, async () => {
+        if (config?.preLaunchTask !== undefined) {
+          const task = await this.tasks.runWorkspaceTask(this.tasks.startUserAction(), workspaceRootUri, config.preLaunchTask);
+          return !!task && await this.tasks.getExitCode(task.taskId) === 0;
+        }
+        const result = await this.buildService.buildAndWait({
+          workspaceRootUri, profileName: program.profileName,
+          programNames: ['programName' in program ? program.programName : program.name]
+        });
+        return result.succeeded && result.builtProgramUris.includes(program.entryUri);
+      }));
+    } catch (error) {
+      void this.messageService.error(`C64 Ultimate: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   protected async startFromActiveAssembler(noDebug: boolean): Promise<void> {
