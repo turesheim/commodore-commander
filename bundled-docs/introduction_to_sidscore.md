@@ -89,7 +89,8 @@ in the Command Palette.
   `#import "Ricochet.module.asm"`. Load A with the one-based tune number
   and call `jsr Score.init`. Call `jsr Score.play` once per video frame from
   your own IRQ. Reserve zero-page `$fb–$fc` during calls. Trigger an effect
-  with a call such as `jsr Score.tune5.effect_Launch`.
+  with a call such as `jsr Score.tune6.effect_Launch`. For Ricochet's power-ups,
+  use `jsr Score.tune11.effect_Magnet` or `jsr Score.tune12.effect_ExtraBall`.
 - **SID (PSID)** exports all tunes and starts on the selected subtune.
 - **WAV** exports the subtune selected in the SIDScore panel
   or the score’s default subtune if the panel is showing another file.
@@ -99,13 +100,27 @@ the source file using the same base name, replacing any existing output of
 that format. For example, exporting `Ricochet.sidscore` as WAV writes
 `Ricochet.wav`.
 
+## Marking a passage on the C64
+
+Run the exported PRG and press **Space** when you hear something you want
+to report. Playback continues. The newest mark appears at the top left of
+the list. Press **DEL** to clear the list.
+
+In Ricochet's exported PRG, keys **1–5** select music and **6–C** preview
+effects. Press **A** for Extra Life, **B** for Magnet or **C** for Extra Ball.
+
+Report the tune key and time together. For example, `TUNE 5  00:36.12`
+means 36.12 seconds into Ricochet's in-game tune. Its clock starts over
+on each loop. The Ricochet player keeps the ten most recent marks across
+tune changes. Photograph the list before resetting the machine.
+
 ## Testing sound effects over music
 
 Open a `.sidscore` file and select **Soundboard** in the SIDScore panel.
 You can also run **Open SIDScore Soundboard** from the command palette.
 
-In `Ricochet.sidscore`, choose **10 · Ricochet - Bank Shot** and click **Play tune**.
-The tune loops as written in the score. Click **PaddleHit** and **BrickScore**
+In `Ricochet.sidscore`, choose **5 · Ricochet - Bank Shot** and click **Play tune**.
+The tune loops as written in the score. Click **Magnet** and **ExtraBall**
 to hear each effect independently. The voice indicators show which SID voices
 the effects temporarily control. Use **Stop all SFX** to release them while
 the music continues, or choose **SFX only** to audition effects in silence.
