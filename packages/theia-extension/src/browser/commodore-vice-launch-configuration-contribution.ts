@@ -32,8 +32,10 @@ import {
 import {
   CommodoreMachineProfileSelectionService
 } from './commodore-machine-profile-selection';
+import { KickAssemblerBuilderContribution } from './kick-assembler-builder-contribution';
 import { isKickAssemblerFileExtension } from './kick-assembler-file-associations';
 
+const BUILD_AND_RUN = 'commodoreCommander.vice.buildAndRun';
 const LAUNCH_JSON_SECTION = 'launch';
 const TASKS_JSON_SECTION = 'tasks';
 const DEFAULT_LAUNCH_VERSION = '0.2.0';
@@ -43,6 +45,7 @@ const DEFAULT_TASKS_VERSION = '2.0.0';
 export class CommodoreViceLaunchConfigurationContribution
   implements CommandContribution, MenuContribution
 {
+  @inject(KickAssemblerBuilderContribution) protected readonly builder!: KickAssemblerBuilderContribution;
   @inject(UltimateContribution) protected readonly ultimate!: UltimateContribution;
   @inject(ApplicationShell) protected readonly shell!: ApplicationShell;
   @inject(TaskService) protected readonly tasks!: TaskService;
@@ -74,6 +77,9 @@ export class CommodoreViceLaunchConfigurationContribution
 
   registerMenus(menus: MenuModelRegistry): void {
     menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
+      commandId: BUILD_AND_RUN, order: '1_emulator_build'
+    });
+    menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
       commandId: 'commodoreCommander.ultimate.buildAndRun', order: '1_ultimate_build'
     });
   }
@@ -84,6 +90,21 @@ export class CommodoreViceLaunchConfigurationContribution
         ?? this.editorManager.currentEditor?.editor.uri;
       return uri?.scheme === 'file' && isKickAssemblerFileExtension(uri.path.ext) ? uri : undefined;
     };
+    const entry = (arg?: unknown) => {
+      const uri = source(arg);
+      return uri && this.builder.isProgramEntry(uri) ? uri : undefined;
+    };
+    commands.registerCommand({
+      id: BUILD_AND_RUN, category: 'Commodore Commander',
+      label: 'Build and run in emulator'
+    }, {
+      isVisible: arg => Boolean(entry(arg)),
+      isEnabled: arg => Boolean(entry(arg)),
+      execute: arg => {
+        const uri = entry(arg);
+        if (uri) return this.startFromAssembler(true, uri);
+      }
+    });
     commands.registerCommand({
       id: 'commodoreCommander.ultimate.buildAndRun', category: 'Commodore Commander',
       label: 'Build and Run on C64 Ultimate…'
@@ -96,10 +117,10 @@ export class CommodoreViceLaunchConfigurationContribution
     for (const [command, noDebug] of [[DebugCommands.START, false], [DebugCommands.START_NO_DEBUG, true]] as const) {
       commands.registerHandler(command.id, {
         isEnabled: (config?: unknown) => Boolean(this.hardwareOptions(config)) ||
-          (!DebugSessionOptions.is(config) && Boolean(this.getActiveAssemblerContext())),
+          (!DebugSessionOptions.is(config) && Boolean(this.getAssemblerContext())),
         execute: (config?: unknown) => {
           const hardware = this.hardwareOptions(config);
-          if (!hardware) return this.startFromActiveAssembler(noDebug);
+          if (!hardware) return this.startFromAssembler(noDebug);
           if (!noDebug) {
             void this.messageService.warn('Use Run Without Debugging for C64 Ultimate. Select VICE for debugging.');
             return;
@@ -160,8 +181,8 @@ export class CommodoreViceLaunchConfigurationContribution
     }
   }
 
-  protected async startFromActiveAssembler(noDebug: boolean): Promise<void> {
-    const context = this.getActiveAssemblerContext();
+  protected async startFromAssembler(noDebug: boolean, entry?: URI): Promise<void> {
+    const context = this.getAssemblerContext(entry);
     if (!context) {
       return;
     }
@@ -173,6 +194,10 @@ export class CommodoreViceLaunchConfigurationContribution
         workspaceRootUri: context.workspaceRootUri.toString(),
         resourceUri: context.resourceUri.toString()
       });
+      // The run planner may fall back to another entry for an unowned file.
+      if (entry && !new URI(runProgram.entryUri).isEqual(entry)) {
+        throw new Error(`${entry.path.base} is no longer a program entry file.`);
+      }
       const existing = await this.findExistingLaunchConfiguration(
         runProgram,
         context.workspaceRootUri
@@ -218,10 +243,9 @@ export class CommodoreViceLaunchConfigurationContribution
     });
   }
 
-  protected getActiveAssemblerContext():
+  protected getAssemblerContext(resourceUri = this.editorManager.currentEditor?.editor.uri):
     | { resourceUri: URI; workspaceRootUri: URI }
     | undefined {
-    const resourceUri = this.editorManager.currentEditor?.editor.uri;
     if (!resourceUri || resourceUri.scheme !== 'file') {
       return undefined;
     }
@@ -253,7 +277,8 @@ export class CommodoreViceLaunchConfigurationContribution
         return false;
       }
       const configuration = candidate.configuration as CommodoreViceDebugConfiguration;
-      return configuration.type === COMMODORE_VICE_DEBUG_TYPE &&
+      return (!candidate.workspaceFolderUri || new URI(candidate.workspaceFolderUri).isEqual(workspaceRootUri)) &&
+        configuration.type === COMMODORE_VICE_DEBUG_TYPE &&
         configuration.request === 'launch' &&
         this.toComparableProgramPath(configuration.program, workspaceRootUri) ===
           expectedProgramPath;
