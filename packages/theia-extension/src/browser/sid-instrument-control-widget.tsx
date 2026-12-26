@@ -11,6 +11,7 @@ import { MessageService } from '@theia/core/lib/common/message-service';
 import { inject, injectable } from '@theia/core/shared/inversify';
 
 import {
+  DEFAULT_SID_MODEL,
   SidScoreRuntimeService,
   type SidScoreGateModeName,
   type SidScoreInstrumentSourceName,
@@ -487,7 +488,7 @@ export class SidInstrumentControlWidget extends ReactWidget {
   protected instrumentName = 'harpsichord';
   protected selectedVoice = '1';
   protected gateMode: SidScoreGateModeName = 'retrigger';
-  protected chipModel: SidScoreSidModel = '6581';
+  protected chipModel: SidScoreSidModel = DEFAULT_SID_MODEL;
   protected instrumentSource: SidScoreInstrumentSourceName = 'default';
   protected readonly selectedWaveforms = new Set<WaveformId>(['saw', 'pulse']);
   protected readonly selectedFilterModes = new Set<FilterModeId>(['low']);
@@ -1193,7 +1194,7 @@ export class SidInstrumentControlWidget extends ReactWidget {
   }
 
   protected setChipModel(value: string): void {
-    this.chipModel = value === '8580' ? '8580' : '6581';
+    this.chipModel = value === '6581' || value === '8580' ? value : DEFAULT_SID_MODEL;
     this.update();
   }
 

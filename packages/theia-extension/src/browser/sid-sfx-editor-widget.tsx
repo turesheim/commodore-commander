@@ -7,6 +7,7 @@ import { inject, injectable } from '@theia/core/shared/inversify';
 import * as monaco from '@theia/monaco-editor-core';
 
 import {
+  DEFAULT_SID_MODEL,
   SidScoreRuntimeService,
   type SidScoreRuntimeService as SidScoreRuntimeServiceProxy,
   type SidScoreSidModel
@@ -79,7 +80,7 @@ export class SidSfxEditorWidget extends ReactWidget {
   protected readonly messageService!: MessageService;
 
   protected settings = createSidSfxSettings();
-  protected sidModel: SidScoreSidModel = '6581';
+  protected sidModel: SidScoreSidModel = DEFAULT_SID_MODEL;
   protected nextRequestId = 1;
   protected previewBusy = false;
   protected sourceEditor: monaco.editor.IStandaloneCodeEditor | undefined;
@@ -625,7 +626,7 @@ export class SidSfxEditorWidget extends ReactWidget {
   }
 
   protected setSidModel(value: string): void {
-    this.sidModel = value === '8580' ? '8580' : '6581';
+    this.sidModel = value === '6581' || value === '8580' ? value : DEFAULT_SID_MODEL;
     this.update();
   }
 
