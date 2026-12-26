@@ -216,11 +216,6 @@ async function prepareDefaultCaptureSource(options) {
     'utf8'
   );
   await writeFile(
-    path.join(sourceDirectory, 'commodore-commander.build.json'),
-    `${JSON.stringify(createDefaultDebugBuildConfig(), null, 2)}\n`,
-    'utf8'
-  );
-  await writeFile(
     path.join(sourceDirectory, '.theia', 'launch.json'),
     `${JSON.stringify(createDefaultDebugLaunchConfig(options), null, 2)}\n`,
     'utf8'
@@ -259,51 +254,6 @@ async function buildCaptureProgram(options, buildCliPath, programName) {
   );
 }
 
-function createDefaultDebugBuildConfig() {
-  return {
-    profiles: {
-      debug: {
-        javaRuntime: 'java',
-        javaArgs: [],
-        libraryRoots: ['lib'],
-        outputFolder: 'out',
-        showMemory: true,
-        debug: false,
-        viceSymbols: true,
-        debugDump: true,
-        symbolFile: true,
-        assemblerArgs: [],
-        generatedAssets: []
-      }
-    },
-    defaultProfile: 'debug',
-    programs: [
-      {
-        name: 'debug-demo',
-        root: 'debug-demo.asm',
-        profile: 'debug',
-        runProgram: 'out/debug-demo.prg',
-        machine: {
-          profile: 'c64',
-          model: 'c64',
-          viceArgs: []
-        }
-      },
-      {
-        name: 'visual-debugger-demo',
-        root: 'visual-debugger-demo.asm',
-        profile: 'debug',
-        runProgram: 'out/visual-debugger-demo.prg',
-        machine: {
-          profile: 'c64',
-          model: 'c64',
-          viceArgs: []
-        }
-      }
-    ]
-  };
-}
-
 function createDefaultDebugLaunchConfig(options) {
   return {
     version: '0.2.0',
@@ -314,13 +264,18 @@ function createDefaultDebugLaunchConfig(options) {
   };
 }
 
-function createDefaultDebugTasksConfig() {
+function createDefaultDebugTasksConfig(root = '') {
   return {
     version: '2.0.0',
     tasks: [
       createDebugBuildTaskConfiguration(),
       createVisualDebugBuildTaskConfiguration()
-    ]
+    ].map(task => ({
+      ...task,
+      entryFile: normalizeLaunchPath(path.join(root, `${task.programName}.asm`)),
+      libraryRoots: [normalizeLaunchPath(path.join(root, 'lib'))],
+      outputFolder: normalizeLaunchPath(path.join(root, 'out'))
+    }))
   };
 }
 
@@ -347,7 +302,7 @@ async function installWorkspaceRootDebugLaunchConfig(options) {
     : undefined;
   await writeFile(
     tasksPath,
-    `${JSON.stringify(createDefaultDebugTasksConfig(), null, 2)}\n`,
+    `${JSON.stringify(createDefaultDebugTasksConfig(path.relative(repoRoot, options.workspacePath)), null, 2)}\n`,
     'utf8'
   );
 

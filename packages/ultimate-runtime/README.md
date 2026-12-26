@@ -1,7 +1,7 @@
 # C64 Ultimate runtime
 
-This package implements read-only connection checks and single-request
-PRG and SID uploads using the [Ultimate REST API](https://1541u-documentation.readthedocs.io/en/master/api/api_calls.html).
+This package implements read-only connection checks and machine controls, plus
+single-request PRG, CRT and SID uploads using the [Ultimate REST API](https://1541u-documentation.readthedocs.io/en/master/api/api_calls.html).
 The caller chooses the address, supplies credentials and obtains confirmation
 before a reset. See [device setup](../../bundled-docs/runtime-setup.md#c64-ultimate).
 

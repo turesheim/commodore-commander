@@ -78,7 +78,9 @@ and trigger named effects with the pads or keys 1–9 while the panel has focus.
 Choose **SFX only** to audition effects without music. To hear how effects share
 the three SID voices, trigger a pad while a looping tune plays.
 
-To audition a score on hardware, choose **Export and Run on C64 Ultimate…**
+Configure hardware under **Run → C64 Ultimate → Add Device** or open
+the setup dialog on first launch. To audition a score on hardware,
+choose **Export and Run on C64 Ultimate…**
 from the export menu. See [hardware playback](bundled-docs/introduction_to_sidscore.md#hardware-playback).
 
 ### SIDScore voice visualiser
@@ -159,7 +161,7 @@ Note that export to SID/ASM is not a very efficient format. If you need to optim
 
 ## Debugging
 
-Commodore Commander contributes a Theia-native `commodore-vice` [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/) (DAP) adapter for launching PRG files in [VICE](https://vice-emu.sourceforge.io). Launch configurations can be provided in `.theia/launch.json`, generated from the active [Kick Assembler](https://theweb.dk/KickAssembler/Main.html#frontpage) file, or discovered from `commodore-commander.build.json`.
+Commodore Commander contributes a Theia-native `commodore-vice` [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/) (DAP) adapter for launching PRG files in [VICE](https://vice-emu.sourceforge.io). Open a [Kick Assembler](https://theweb.dk/KickAssembler/Main.html#frontpage) source and press **F5** to build and debug it or **Ctrl+F5** to run it. Both work without project configuration. For custom builds, define a task in `.theia/tasks.json` and reference its label in `.theia/launch.json` with `preLaunchTask`. See [Build Configuration](bundled-docs/build-configuration.md).
 
 Before the first build/run, use **Help → Check Runtime Setup** to check Java 21+,
 bundled tools and the selected VICE executable/protocol. The offline

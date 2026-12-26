@@ -1,3 +1,7 @@
+import { checkD64, mountPath, parseDrives, type UltimateDrive } from './drives';
+export * from './drives';
+export * from './storage';
+
 export interface UltimateInfo {
   api: string;
   product?: string;
@@ -28,6 +32,9 @@ export function sidSongs(bytes: Uint8Array): { count: number; start: number } {
   return { count, start };
 }
 
+export type MachineCommand = 'pause' | 'resume' | 'reset' | 'reboot';
+export class UnsupportedOperation extends Error {}
+
 export class UltimateClient {
   private readonly host: string;
 
@@ -44,6 +51,64 @@ export class UltimateClient {
       product: typeof product === 'string' ? product : undefined,
       firmware: typeof firmware_version === 'string' ? firmware_version : undefined
     };
+  }
+
+  async drives(): Promise<UltimateDrive[]> {
+    return parseDrives((await this.request('drives')).drives);
+  }
+
+  private async verifyDrive(expected: UltimateDrive): Promise<void> {
+    const drive = (await this.drives()).find(d => d.id === expected.id);
+    if (!drive?.enabled) throw new Error('Drive unavailable. Enable it on the Ultimate and refresh.');
+    if (drive.image !== expected.image || drive.folder !== expected.folder) {
+      throw new Error('Mounted media changed. Refresh and check the current image before continuing.');
+    }
+  }
+
+  async mountLocal(drive: UltimateDrive, bytes: Uint8Array, name: string): Promise<void> {
+    checkD64(name, bytes.length);
+    await this.verifyDrive(drive);
+    await this.upload(mountPath(drive.id), bytes, name);
+  }
+
+  async mountRemote(drive: UltimateDrive, image: string): Promise<void> {
+    const path = mountPath(drive.id, image);
+    await this.verifyDrive(drive);
+    await this.request(path, undefined, 'PUT');
+  }
+
+  async eject(drive: UltimateDrive): Promise<void> {
+    await this.verifyDrive(drive);
+    if (!drive.image) throw new Error('The drive is empty.');
+    await this.request(`drives/${drive.id}:remove`, undefined, 'PUT');
+  }
+
+  async machine(command: MachineCommand): Promise<void> {
+    // Validate at runtime too. The command can arrive over JSON-RPC.
+    if (!['pause', 'resume', 'reset', 'reboot'].includes(command)) {
+      throw new Error('Invalid machine command.');
+    }
+    await this.request('machine:' + command, undefined, 'PUT');
+  }
+
+  async runCrt(bytes: Uint8Array, filename: string): Promise<void> {
+    const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
+    const header = data.length >= 64 ? data.readUInt32BE(16) : 0;
+    if (!/\.crt$/i.test(filename) || data.toString('latin1', 0, 16) !== 'C64 CARTRIDGE   ' ||
+        header < 64 || header >= data.length) {
+      throw new Error('Expected a C64 CRT cartridge with a CHIP packet.');
+    }
+    for (let offset = header; offset < data.length;) {
+      if (offset + 16 > data.length || data.toString('latin1', offset, offset + 4) !== 'CHIP') {
+        throw new Error('Missing CRT CHIP packet.');
+      }
+      const length = data.readUInt32BE(offset + 4);
+      if (length <= 16 || length + offset > data.length || data.readUInt16BE(offset + 14) > length - 16) {
+        throw new Error('Invalid CRT CHIP packet length.');
+      }
+      offset += length;
+    }
+    await this.upload('runners:run_crt', bytes, filename);
   }
 
   async runPrg(bytes: Uint8Array, filename: string): Promise<void> {
@@ -67,13 +132,48 @@ export class UltimateClient {
     await this.request(path, body);
   }
 
-  private async request(path: string, body?: FormData): Promise<Record<string, unknown>> {
+  async readMemory(address: number, length: number): Promise<number[]> {
+    if (!Number.isInteger(address) || address < 0 || address > 0xffff ||
+        !Number.isInteger(length) || length < 1 || length > 4096 || address + length > 0x10000) {
+      throw new Error('Read 1–4096 bytes within $0000–$FFFF.');
+    }
+    const hex = address.toString(16).padStart(4, '0');
+    const { response, signal } = await this.response(`machine:readmem?address=${hex}&length=${length}`);
+    if (response.status !== 200 || !response.body ||
+        !/^application\/octet-stream(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+      await response.body?.cancel();
+      throw new Error('Expected a binary Ultimate memory response.');
+    }
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (offset + value.length > length) {
+          await reader.cancel();
+          throw new Error('Oversized response.');
+        }
+        bytes.set(value, offset);
+        offset += value.length;
+      }
+    } catch {
+      throw new Error(signal.aborted ? 'Memory read timed out.' : 'Invalid or interrupted memory read.');
+    } finally {
+      reader.releaseLock();
+    }
+    if (offset !== length) throw new Error(`Incomplete memory read. Expected ${length} bytes, received ${offset}.`);
+    return Array.from(bytes);
+  }
+
+  private async response(path: string, body?: FormData, method = body ? 'POST' : 'GET') {
     const signal = AbortSignal.timeout(this.timeoutMs);
-    const unknown = body ? ' Execution status unknown. Check the device before retrying.' : '';
+    const unknown = method !== 'GET' ? ' Execution status unknown. Check the device before retrying.' : '';
     let response: Response;
     try {
       response = await fetch(`http://${this.host}/v1/${path}`, {
-        method: body ? 'POST' : 'GET', body, signal, redirect: 'manual',
+        method, body, signal, redirect: 'manual',
         headers: this.password ? { 'X-Password': this.password } : {}
       });
     } catch {
@@ -82,9 +182,14 @@ export class UltimateClient {
     if (!response.ok) {
       await response.body?.cancel();
       if ([401, 403].includes(response.status)) throw new Error('Access denied. Check the network password.');
-      if ([404, 501].includes(response.status)) throw new Error('Incompatible device or unsupported Ultimate API operation.');
+      if ([404, 405, 501].includes(response.status)) throw new UnsupportedOperation('Incompatible device or unsupported Ultimate API operation.');
       throw new Error(`Ultimate returned HTTP ${response.status}.` + unknown);
     }
+    return { response, signal, unknown };
+  }
+
+  private async request(path: string, body?: FormData, method?: string): Promise<Record<string, unknown>> {
+    const { response, signal, unknown } = await this.response(path, body, method);
     const result = await response.json().catch(() => undefined) as Record<string, unknown> | undefined;
     if (!Array.isArray(result?.errors) || !result.errors.every(e => typeof e === 'string')) {
       throw new Error((signal.aborted ? 'Connection timed out.' : 'Invalid Ultimate API response.') + unknown);

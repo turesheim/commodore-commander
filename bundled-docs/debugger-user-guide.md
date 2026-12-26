@@ -10,10 +10,8 @@ watchpoints.
 
 ## Before You Start
 
-Use a workspace that contains a Kick Assembler program and a build
-configuration. If your workspace does not have one yet, Commodore Commander can
-create `commodore-commander.build.json` the first time it needs build or launch
-data.
+Open a workspace containing a Kick Assembler program. The editor discovers
+standalone sources and uses the built-in debug settings by default.
 
 For the best source-level debugging experience, use a debug-capable build
 profile for the active program:
@@ -58,9 +56,8 @@ patched runtime.
 2. Select the intended build profile from the status bar if your workspace has
    multiple profiles.
 3. Run **Run > Start Debugging** or press `F5`.
-4. If no matching launch configuration exists, accept the prompt to create
-   one. Commodore Commander writes a `.theia/launch.json` entry and a matching
-   Kick Assembler build task.
+4. Commander uses a matching VICE launch entry if available. Otherwise it
+   builds the source and starts a temporary launch without writing settings.
 5. VICE starts and the debugger connects to the binary monitor.
 6. If `stopOnEntry` is enabled, execution stops before the program runs. If it
    is disabled, VICE runs until a breakpoint, watchpoint, pause, or program

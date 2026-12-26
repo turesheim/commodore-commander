@@ -1,3 +1,4 @@
+import type { KickAssemblerTaskIdentity } from '@commodore-commander/language-support';
 import type { RpcServer } from '@theia/core/lib/common/messaging/proxy-factory';
 import type { CommodoreMachineLaunchConfiguration } from '@commodore-commander/language-support/runtime';
 
@@ -33,12 +34,14 @@ export interface KickAssemblerSetActiveProfileRequest
 }
 
 export interface KickAssemblerBuildProfileSummary {
+  taskIdentity?: KickAssemblerTaskIdentity;
   name: string;
   isActive: boolean;
   isDefault: boolean;
 }
 
 export interface KickAssemblerProgramSummary {
+  taskIdentity?: KickAssemblerTaskIdentity;
   name: string;
   entryUri: string;
   outputDirectoryUri: string;

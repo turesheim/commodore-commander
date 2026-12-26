@@ -1,115 +1,66 @@
 # Build Configuration
 
-The Commodore Commander build path reads project configuration from the workspace root before
-falling back to auto-detected root `.asm` files.
+Open a standalone Kick Assembler source and press **F5** to build and debug
+or **Ctrl+F5** to build and run. Commander discovers source roots, follows
+imports and writes the PRG and debug files to `out/`. Neither action requires
+a settings file. Opening a project or building it leaves project settings alone.
 
-Discovery order:
+## Custom builds
 
-1. `COMMODORE_COMMANDER_BUILD_CONFIG`
-2. `commodore-commander.build.json`
-3. `.commodore-commander.build.json`
-4. `.commodore-commander/build.json`
-
-Relative paths are resolved from the workspace root.
-
-When a workspace has no build config yet, the Theia backend creates
-`commodore-commander.build.json` the first time build or run data is queried. It
-creates:
-
-- a `debug` build profile with explicit default values
-- one or more programs for standalone `.asm` roots that are not included by
-  another source file
-- per-program `runProgram` paths inferred from `.file [name="..."]` directives
-  where possible
-
-The build model deliberately uses separate concepts:
-
-- **program**: a source entry point that can be assembled into an artifact.
-  Standalone assembly files in the workspace are auto-detected even when they
-  are not listed in the config. A program can declare a `machine` section for
-  generated launch configurations; if it does not, the debug adapter uses
-  the default C64 profile until Active Machine launch defaults are wired in.
-- **profile**: reusable build settings such as output folders, symbols, debug
-  dumps, toolchain paths, and custom assembler arguments.
-- **run**: an optional named launch intent that selects a program, profile,
-  machine, output PRG, and whether assembly is required before launching.
-
-## Example
+Add a task to `.theia/tasks.json` when the program needs custom arguments,
+library paths or output locations. The editor, build commands and headless
+builder read the same tasks. Comments and trailing commas are allowed.
+Other task types are ignored by the Kick Assembler planner.
 
 ```json
 {
-  "javaRuntime": "/opt/jdk-21/bin/java",
-  "kickAssemblerJar": "tools/KickAss.jar",
-  "libraryRoots": ["library", "vendor/kickass"],
-  "outputFolder": "out/debug",
-  "runProgram": "out/debug/game.prg",
-  "showMemory": true,
-  "viceSymbols": true,
-  "debugDump": true,
-  "symbolFile": true,
-  "assemblerArgs": ["-define", "LOCAL_BUILD"],
-  "generatedAssets": ["generated"],
-  "defaultProfile": "debug",
-  "defaultProgram": "game",
-  "defaultRun": "game-debug",
-  "profiles": {
-    "debug": {
-      "outputFolder": "out/debug",
-      "runProgram": "out/debug/game.prg",
-      "debugDump": true,
-      "symbolFile": true
-    },
-    "release": {
-      "outputFolder": "out/release",
-      "runProgram": "out/release/game.prg",
-      "debugDump": false,
-      "symbolFile": false,
-      "assemblerArgs": ["-define", "RELEASE"]
-    },
-    "ci": {
-      "javaArgs": ["-Xmx512m"],
-      "assemblerArgs": ["-define", "CI"]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "label": "Build game",
+      "programName": "game",
+      "entryFile": "src/main.asm",
+      "libraryRoots": ["library", "vendor"],
+      "outputFolder": "bin",
+      "group": "build"
     }
-  },
-  "programs": [
+  ]
+}
+```
+
+Use a unique task label and one task per program name. Paths are relative
+to the workspace. A leading `${workspaceFolder}` is also accepted.
+`entryFile` defaults to `<programName>.asm`. The source filename determines
+the default output name, so the example produces `bin/main.prg`.
+
+For shared settings, add a workspace task with a `profileName` and omit
+`programName` and `entryFile`. The built-in profile is `debug`. Select a
+profile for this session in the status bar, or choose **Create new profile**
+to append a workspace task. Set `"group": { "kind": "build", "isDefault": true }`
+on the workspace task to choose a persistent default. A program can pin a
+`profileName` and override individual settings.
+
+## Launching a build
+
+For a reusable emulator launch, add the following to `.theia/launch.json`.
+The task label must match exactly. When launching from source without a
+`preLaunchTask`, Commander builds the owning program directly.
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
     {
-      "name": "game",
-      "root": "src/game.asm",
-      "profile": "debug",
-      "machine": {
-        "profile": "c64",
-        "model": "c64c",
-        "viceArgs": []
-      },
-      "outputFolder": "out/debug"
-    },
-    {
-      "name": "loader",
-      "root": "src/loader.asm",
-      "machine": {
-        "profile": "c128",
-        "model": "c128dcr"
-      },
-      "generatedAssets": ["generated/loader"]
-    },
-    {
-      "name": "sprite-test",
-      "root": "experiments/sprite-test.asm"
-    }
-  ],
-  "runs": [
-    {
-      "name": "game-debug",
-      "program": "game",
-      "profile": "debug",
-      "runProgram": "out/debug/game.prg",
-      "build": "ifStale"
-    },
-    {
-      "name": "loader-only",
-      "program": "loader",
-      "profile": "release",
-      "build": "always"
+      "name": "Debug game",
+      "type": "commodore-vice",
+      "request": "launch",
+      "preLaunchTask": "Build game",
+      "program": "${workspaceFolder}/bin/main.prg",
+      "debugInfo": "${workspaceFolder}/bin/main.dbg",
+      "sourceRoot": "${workspaceFolder}",
+      "stopOnEntry": true
     }
   ]
 }
@@ -140,25 +91,11 @@ The build model deliberately uses separate concepts:
   permits it.
 - `generatedAssets`: file or directory roots that should trigger rebuilds but
   should not be auto-detected as independent root programs.
-- `defaultProfile`: profile used when a program does not name one.
-- `defaultProgram`: preferred program name for UI selection.
-- `defaultRun`: preferred named run for tools that choose a default.
-- `profiles`: named build setting groups. Program settings override profile
-  settings.
-- `programs`: explicit root programs. Each object declares `root`, can declare
-  `name`, `profile`, optional `machine`, and any build setting. When `machine`
-  is omitted, generated launch entries currently rely on the debug adapter's
-  default C64 profile.
-- `sidScoreModules`: optional legacy array on a program. Source-local ASM
+- `sidScoreModules`: optional array on a program task. Source-local ASM
   declarations described below are preferred. Each entry names a `.sidscore`
   `source`, a unique Kick Assembler `namespace`, and a C64 `origin` (decimal,
   `$`-prefixed hex, or `0x`-prefixed hex). The score and its `IMPORT ... AS`
   subtunes trigger rebuilds when changed.
-- `runs`: optional named launch entries. Each entry declares `program` and can
-  override `profile`, `machine`, `runProgram`, and `build`.
-- `build`: run policy for named runs. Use `ifStale`, `always`, or `never`.
-- `excludeDirectories`: additional directory names skipped during fallback
-  auto-root scanning.
 
 ## SIDScore modules in Kick Assembler
 
@@ -212,8 +149,7 @@ The module export has not yet been playback-tested in VICE.
 
 ## Machine Sections
 
-The workspace Active Machine setting uses the same machine shape as program and
-run overrides:
+Set the default machine in workspace preferences.
 
 ```json
 {
@@ -225,9 +161,8 @@ run overrides:
 }
 ```
 
-In `commodore-commander.build.json`, omit `machine` to use that Active Machine
-setting. Add a `machine` section only when a program or run must launch on a
-specific machine:
+A VICE configuration in `.theia/launch.json` can override the active machine
+with a `machine` object containing the following fields.
 
 - `profile`: Commodore machine profile id, such as `c64`, `c128`, `vic20`,
   `plus4`, `c16`, `pet`, `cbm2`, `cbm5x0`, or `c64dtv`.
@@ -242,7 +177,6 @@ CI can override the toolchain without editing the project file:
 - `COMMODORE_COMMANDER_KICKASS_JAR`
 - `COMMODORE_COMMANDER_JAVA_RUNTIME`
 - `COMMODORE_COMMANDER_BUILD_PROFILE`
-- `COMMODORE_COMMANDER_BUILD_CONFIG`
 
 User or workspace preferences can point Commodore Commander at local external
 tools without changing shared project files:
@@ -275,47 +209,23 @@ After building the TypeScript packages, use the same planner and command
 renderer outside Theia:
 
 ```sh
-node packages/theia-extension/lib/node/kick-assembler-headless-build.js . --profile ci
+node packages/theia-extension/lib/node/kick-assembler-headless-build.js . --profile debug
 ```
 
 Useful options:
 
 - `--list-programs`
 - `--program game`
-- `--profile ci`
+- `--profile debug`
 - `--changed path/to/file.asm`
-- `--config path/to/build.json`
+- `--config path/to/tasks.json`
 - `--dry-run`
 
 The root package also exposes:
 
 ```sh
-npm run kickass:build -- --profile ci
+npm run kickass:build -- --profile debug
 ```
-
-## Theia UI
-
-Theia follows the usual VS Code-style workflow:
-
-- the status bar shows `Profile: <profile>` for Kick Assembler editors
-- clicking that item opens a quick-pick profile selector
-- the selector can create a new profile, which is immediately persisted as the
-  active workspace profile
-- save-triggered builds are requested for changed Kick Assembler files and
-  routed through the workspace build planner
-- Kick Assembler build tasks are provided to Theia's task system, so launch
-  configurations can use them as `preLaunchTask` entries
-- Theia's native Start Debugging and Start Without Debugging commands create or
-  use `commodore-vice` launch configurations
-- from an active assembler source, F5/Ctrl+F5 can offer to create or append a
-  matching `.theia/launch.json` entry and then start that entry
-- generated launch entries include a Kick Assembler `preLaunchTask`, and
-  existing entries get the same task in memory when launched from an active
-  assembler source unless they already define their own `preLaunchTask`
-- generated launch entries use the selected program's machine section when
-  present; otherwise the debug adapter falls back to the default C64 profile
-- the right toolbar exposes Commodore machine selection for reference filtering
-  and machine-profile UI; it is not a direct selected-machine launcher
 
 ## Run a KickAssembler program on C64 Ultimate
 

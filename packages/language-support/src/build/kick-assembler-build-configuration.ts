@@ -1,3 +1,4 @@
+import { parse, printParseErrorCode, type ParseError } from 'jsonc-parser';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -8,16 +9,13 @@ import {
 } from '../machines/commodore-machine-profiles.ts';
 
 export const KICK_ASSEMBLER_BUILD_CONFIG_FILENAMES = Object.freeze([
-  'commodore-commander.build.json',
-  '.commodore-commander.build.json',
-  path.join('.commodore-commander', 'build.json')
+  path.join('.theia', 'tasks.json')
 ]);
 
 const DEFAULT_LIBRARY_ROOTS = Object.freeze(['library']);
 const DEFAULT_OUTPUT_FOLDER = 'out';
 const DEFAULT_JAVA_RUNTIME = 'java';
 const DEFAULT_BUILD_POLICY: KickAssemblerRunBuildPolicy = 'ifStale';
-const ENV_CONFIG_PATH = 'COMMODORE_COMMANDER_BUILD_CONFIG';
 const ENV_BUILD_PROFILE = 'COMMODORE_COMMANDER_BUILD_PROFILE';
 const ENV_JAVA_RUNTIME = 'COMMODORE_COMMANDER_JAVA_RUNTIME';
 const ENV_KICKASS_JAR = 'COMMODORE_COMMANDER_KICKASS_JAR';
@@ -42,8 +40,18 @@ export interface KickAssemblerBuildSettingsConfiguration {
   runProgram?: string;
 }
 
+// Theia matches configured tasks by the exact fields saved in tasks.json.
+// Keep omitted fields distinct from the defaults used by the build planner.
+export interface KickAssemblerTaskIdentity {
+  label: string;
+  entryFile?: string;
+  profileName?: string;
+}
+
 export interface KickAssemblerBuildProfileConfiguration
-  extends KickAssemblerBuildSettingsConfiguration {}
+  extends KickAssemblerBuildSettingsConfiguration {
+  taskIdentity?: KickAssemblerTaskIdentity;
+}
 
 export interface KickAssemblerMachineConfiguration {
   profile: string;
@@ -53,6 +61,7 @@ export interface KickAssemblerMachineConfiguration {
 
 export interface KickAssemblerProgramConfiguration
   extends KickAssemblerBuildSettingsConfiguration {
+  taskIdentity?: KickAssemblerTaskIdentity;
   name?: string;
   root?: string;
   profile?: string;
@@ -183,12 +192,9 @@ export async function loadKickAssemblerBuildConfiguration(
     normalizedWorkspaceRootPath,
     options
   );
-  const rawConfiguration = configPath
-    ? parseKickAssemblerBuildConfiguration(
-        await readFile(configPath, 'utf8'),
-        configPath
-      )
-    : {};
+  const rawConfiguration = parseKickAssemblerTasks(
+    configPath ? await readFile(configPath, 'utf8') : '{}', configPath
+  );
   const resolveOptions: LoadKickAssemblerBuildConfigurationOptions = {};
   if (configPath) {
     resolveOptions.configPath = configPath;
@@ -217,9 +223,7 @@ export async function findKickAssemblerBuildConfigurationPath(
     'configPath' | 'environment'
   > = {}
 ): Promise<string | undefined> {
-  const environment = options.environment ?? process.env;
-  const explicitPath = options.configPath ?? environment[ENV_CONFIG_PATH];
-
+  const explicitPath = options.configPath;
   if (explicitPath) {
     return resolveWorkspacePath(workspaceRootPath, explicitPath);
   }
@@ -232,6 +236,63 @@ export async function findKickAssemblerBuildConfigurationPath(
   }
 
   return undefined;
+}
+
+export function parseKickAssemblerTasks(
+  text: string, source = '.theia/tasks.json'
+): KickAssemblerBuildConfiguration {
+  const errors: ParseError[] = [];
+  const parsed = parse(text, errors, { allowTrailingComma: true });
+  if (errors.length) {
+    const error = errors[0]!;
+    throw new Error(`${source} at offset ${error.offset}: ${printParseErrorCode(error.error)}`);
+  }
+  const { tasks = [] } = expectRecord(parsed, source);
+  if (!Array.isArray(tasks)) throw new Error(`${source}.tasks must be an array.`);
+  const profiles: Record<string, KickAssemblerBuildProfileConfiguration> = Object.create(null);
+  const programs: KickAssemblerProgramConfiguration[] = [];
+  const labels = new Set<string>();
+  let defaultProfile = 'debug';
+  for (const [index, task] of tasks.entries()) {
+    if (task?.type !== 'commodore-kickassembler-build') continue;
+    const key = `${source}.tasks[${index}]`;
+    if (task.task !== 'build') throw new Error(`${key}.task must be "build".`);
+    const taskLabel = readRequiredString(task.label, `${key}.label`);
+    if (labels.has(taskLabel)) throw new Error(`${key} duplicates task label "${taskLabel}".`);
+    labels.add(taskLabel);
+    const profile = task.profileName === undefined ? undefined : readRequiredString(task.profileName, `${key}.profileName`);
+    const name = task.programName === undefined ? undefined : readRequiredString(task.programName, `${key}.programName`);
+    const root = task.entryFile === undefined ? undefined : readRequiredString(task.entryFile, `${key}.entryFile`);
+    const taskIdentity = {
+      label: taskLabel,
+      ...(profile ? { profileName: profile } : {}),
+      ...(root ? { entryFile: root } : {})
+    };
+    if (task.group?.kind === 'build' && task.group.isDefault && profile) defaultProfile = profile;
+    if (name || root || task.sidScoreModules !== undefined) {
+      if (!name) throw new Error(`${key}.programName is required for a program task.`);
+      if (programs.some(program => program.name === name)) {
+        throw new Error(`${key} duplicates program "${name}".`);
+      }
+      const program: KickAssemblerProgramConfiguration = { taskIdentity, name, root: root ?? `${name}.asm` };
+      if (profile) program.profile = profile;
+      assignSettings(program, task, key);
+      const modules = readOptionalSidScoreModules(task.sidScoreModules, `${key}.sidScoreModules`);
+      if (modules) program.sidScoreModules = modules;
+      programs.push(program);
+    } else {
+      const id = profile ?? 'debug';
+      if (profiles[id]) throw new Error(`${key} duplicates workspace profile "${id}".`);
+      const settings: KickAssemblerBuildProfileConfiguration = { taskIdentity };
+      assignSettings(settings, task, key);
+      profiles[id] = settings;
+    }
+  }
+  profiles.debug ??= {};
+  for (const program of programs) {
+    if (program.profile) profiles[program.profile] ??= {};
+  }
+  return { profiles, programs, defaultProfile };
 }
 
 export function parseKickAssemblerBuildConfiguration(
@@ -355,7 +416,7 @@ export function createKickAssemblerInvocation(
 ): { command: string; args: readonly string[] } {
   if (!program.kickAssemblerJar) {
     throw new Error(
-      'No KickAss jar configured. Set kickAssemblerJar in commodore-commander.build.json or COMMODORE_COMMANDER_KICKASS_JAR.'
+      'No KickAss jar configured. Set kickAssemblerJar in .theia/tasks.json or COMMODORE_COMMANDER_KICKASS_JAR.'
     );
   }
 
@@ -938,6 +999,7 @@ function resolveDefaultJavaRuntime(
 }
 
 function resolveWorkspacePath(workspaceRootPath: string, configuredPath: string): string {
+  configuredPath = configuredPath.replace(/^\$\{workspaceFolder\}(?=[\\/]|$)/u, () => workspaceRootPath);
   return path.isAbsolute(configuredPath)
     ? path.normalize(configuredPath)
     : path.resolve(workspaceRootPath, configuredPath);

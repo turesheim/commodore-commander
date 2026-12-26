@@ -137,3 +137,54 @@ test('reads RSID headers and rejects truncated data or invalid defaults', () => 
   bytes.writeUInt16BE(4, 16);
   assert.throws(() => sidSongs(bytes), /Invalid SID/);
 });
+
+test('machine commands use authenticated PUT and never retry an ambiguous reset', async () => {
+  const calls: string[] = [];
+  await mock((req, res) => {
+    calls.push(req.method + ' ' + req.url);
+    assert.equal(req.headers['x-password'], 'password');
+    if (req.url === '/v1/machine:reset') return req.socket.destroy();
+    res.end('{"errors":[]}');
+  }, async host => {
+    const client = new UltimateClient(host, 'password');
+    await assert.rejects(client.machine('poweroff' as 'reset'), /Invalid machine command/);
+    await client.machine('pause');
+    await client.machine('resume');
+    await client.machine('reboot');
+    await assert.rejects(client.machine('reset'), /Execution status unknown/);
+  });
+  assert.deepEqual(calls, ['PUT /v1/machine:pause', 'PUT /v1/machine:resume',
+    'PUT /v1/machine:reboot', 'PUT /v1/machine:reset']);
+});
+
+test('CRT validates packets before sending the local file exactly once', async () => {
+  const crt = Buffer.alloc(80 + 8192);
+  crt.write('C64 CARTRIDGE   ');
+  crt.writeUInt32BE(64, 16);
+  crt.write('CHIP', 64);
+  crt.writeUInt32BE(16 + 8192, 68);
+  crt.writeUInt16BE(8192, 78);
+  let calls = 0;
+  await mock(async (req, res) => {
+    calls++;
+    assert.equal(req.method, 'POST');
+    assert.equal(req.url, '/v1/runners:run_crt');
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const form = await new Response(Buffer.concat(chunks), {
+      headers: { 'Content-Type': req.headers['content-type']! }
+    }).formData();
+    const file = form.get('file');
+    assert(file && typeof file !== 'string');
+    assert.equal(file.name, 'Test.CRT');
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), crt);
+    res.end('{"errors":[]}');
+  }, async host => {
+    const client = new UltimateClient(host);
+    await assert.rejects(client.runCrt(crt, 'test.bin'), /CRT/);
+    await assert.rejects(client.runCrt(program, 'test.crt'), /CRT/);
+    await assert.rejects(client.runCrt(crt.subarray(0, -1), 'test.crt'), /packet/);
+    await client.runCrt(crt, 'Test.CRT');
+  });
+  assert.equal(calls, 1);
+});

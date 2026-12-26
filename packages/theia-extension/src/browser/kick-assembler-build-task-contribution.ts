@@ -32,7 +32,6 @@ import {
   KickAssemblerBuildService,
   type KickAssemblerBuildService as KickAssemblerBuildServiceProxy,
   type KickAssemblerProgramSummary,
-  type KickAssemblerRunProgramSummary,
   type KickAssemblerWorkspaceBuildConfigurationSummary
 } from '../common/kick-assembler-build-service';
 
@@ -47,21 +46,12 @@ export interface KickAssemblerBuildTaskConfiguration
   workspaceRootUri?: string;
   resourceUri?: string;
   programName?: string;
+  entryFile?: string;
   profileName?: string;
 }
 
 export function kickAssemblerBuildTaskLabel(programName: string): string {
   return `Build ${programName}`;
-}
-
-export function kickAssemblerBuildPreLaunchTaskName(programName: string): string {
-  return `${KICK_ASSEMBLER_BUILD_TASK_SOURCE}: ${kickAssemblerBuildTaskLabel(programName)}`;
-}
-
-export function createKickAssemblerBuildPreLaunchTask(
-  runProgram: KickAssemblerRunProgramSummary
-): string {
-  return kickAssemblerBuildPreLaunchTaskName(runProgram.programName);
 }
 
 @injectable()
@@ -101,11 +91,11 @@ export class KickAssemblerBuildTaskContribution
       taskType: KICK_ASSEMBLER_BUILD_TASK_TYPE,
       source: KICK_ASSEMBLER_BUILD_TASK_SOURCE,
       properties: {
-        required: ['task'],
-        all: ['type', 'task', 'programName', 'profileName'],
+        required: ['task', 'label'],
+        all: ['type', 'task', 'label', 'programName', 'entryFile', 'profileName'],
         schema: {
           type: 'object',
-          required: ['type', 'task'],
+          required: ['type', 'task', 'label'],
           properties: {
             type: {
               type: 'string',
@@ -114,6 +104,32 @@ export class KickAssemblerBuildTaskContribution
             task: {
               type: 'string',
               enum: [KICK_ASSEMBLER_BUILD_TASK_NAME]
+            },
+            entryFile: { type: 'string' },
+            outputFolder: { type: 'string' },
+            runProgram: { type: 'string' },
+            workingDirectory: { type: 'string' },
+            javaRuntime: { type: 'string' },
+            kickAssemblerJar: { type: 'string' },
+            symbolFileFolder: { type: 'string' },
+            showMemory: { type: 'boolean' },
+            debug: { type: 'boolean' },
+            viceSymbols: { type: 'boolean' },
+            debugDump: { type: 'boolean' },
+            symbolFile: { type: 'boolean' },
+            assemblerArgs: { type: 'array', items: { type: 'string' } },
+            javaArgs: { type: 'array', items: { type: 'string' } },
+            libraryRoots: { type: 'array', items: { type: 'string' } },
+            generatedAssets: { type: 'array', items: { type: 'string' } },
+            sidScoreModules: {
+              type: 'array',
+              items: {
+                type: 'object', required: ['source', 'namespace', 'origin'],
+                properties: {
+                  source: { type: 'string' }, namespace: { type: 'string' },
+                  origin: { type: ['string', 'integer'] }
+                }
+              }
             },
             programName: {
               type: 'string'
@@ -200,11 +216,11 @@ export class KickAssemblerBuildTaskContribution
         workspaceRootUri: workspaceRootUri.toString()
       });
       return [
-        this.createWorkspaceBuildTask(workspaceRootUri, configuration),
+        ...configuration.profiles.filter(profile => profile.taskIdentity || profile.isActive)
+          .map(profile => this.createWorkspaceBuildTask(workspaceRootUri, profile)),
         ...configuration.programs.map((program) =>
           this.createProgramBuildTask(
             workspaceRootUri,
-            configuration,
             program
           )
         )
@@ -220,28 +236,28 @@ export class KickAssemblerBuildTaskContribution
 
   protected createWorkspaceBuildTask(
     workspaceRootUri: URI,
-    configuration: KickAssemblerWorkspaceBuildConfigurationSummary
+    profile: KickAssemblerWorkspaceBuildConfigurationSummary['profiles'][number]
   ): TaskConfiguration {
     return this.withTaskDefaults({
-      label: 'Build Kick Assembler workspace',
+      ...profile.taskIdentity ?? { label: 'Build Kick Assembler workspace', profileName: profile.name },
       _scope: workspaceRootUri.toString(),
-      workspaceRootUri: workspaceRootUri.toString(),
-      profileName: configuration.activeProfileName
+      workspaceRootUri: workspaceRootUri.toString()
     });
   }
 
   protected createProgramBuildTask(
     workspaceRootUri: URI,
-    configuration: KickAssemblerWorkspaceBuildConfigurationSummary,
     program: KickAssemblerProgramSummary
   ): TaskConfiguration {
     return this.withTaskDefaults({
-      label: kickAssemblerBuildTaskLabel(program.name),
+      ...program.taskIdentity ?? {
+        label: kickAssemblerBuildTaskLabel(program.name),
+        entryFile: workspaceRootUri.path.relative(new URI(program.entryUri).path)?.toString()
+      },
       _scope: workspaceRootUri.toString(),
       workspaceRootUri: workspaceRootUri.toString(),
       resourceUri: program.entryUri,
-      programName: program.name,
-      profileName: program.profileName ?? configuration.activeProfileName
+      programName: program.name
     });
   }
 

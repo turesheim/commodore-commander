@@ -95,31 +95,129 @@ You can run a local PRG on a network-connected C64 Ultimate without
 installing Java or VICE. Use a trusted network. The Ultimate REST API uses
 plain HTTP, including for the optional network password.
 
-1. Open the command palette and run **C64 Ultimate: Add Device**. Supply a
-   unique ID, a display name and the hostname or IP address without a URL
-   scheme. A port is optional.
-2. If required, run **C64 Ultimate: Set Network Password** and select the
-   device. Theia uses its key store for that address. When the system key
-   store is unavailable the password may last only for this session.
-   Submit an empty password to forget it.
-3. Run **C64 Ultimate: Test Connection**. This reads API and device
-   information without resetting the computer. Check the address and REST
-   service if unreachable, or the network password if access is denied.
-4. Right-click a PRG in the Explorer, choose **Run on C64 Ultimate…** and
-   select the device. **Reset and Run** replaces the running program.
-   If the upload times out, check the hardware before retrying.
+On the C64U, press **Commodore + RESTORE** to open the menu. Connect
+Ethernet and open **Wired Network Setup**, or open **Wi-Fi Network Setup**
+and choose **Select AP from list** to join the same network as this
+computer. Use the **Active IP address** shown there. If it reads
+`0.0.0.0`, check the connection and DHCP, then reopen the menu.
+See the [C64 Ultimate user guide, Getting Online](https://downloads.commodore.net/documentation/C64U/c64cu-user-guide-1.2.pdf#page=147).
 
-To edit or remove profiles, open user settings JSON and edit
-`commodoreCommander.ultimate.devices`. For example:
+1. Choose **Run → C64 Ultimate → Add Device**. You can also open a
+   PRG or right-click it in Explorer and choose **Run on C64 Ultimate**. If no device is
+   configured, the same dialog opens automatically.
+2. Enter a name, hostname or IP address, and optional network password.
+   The suggested device ID is used in launch configurations. If a launch
+   requests an unknown ID, setup opens with that ID already filled in.
+3. Click **Test Connection** to see the firmware and API information.
+   Testing does not save changes or reset the machine. Check the address
+   and REST service if unreachable, or the password if access is denied.
+4. Click **Add Device** to save the profile. A pending launch continues
+   to a separate confirmation. **Reset and Run** replaces the running
+   program. If an upload times out, check the hardware before retrying.
 
-```json
-{
-  "commodoreCommander.ultimate.devices": [
-    { "id": "office", "name": "Office", "host": "c64u.local" }
-  ]
-}
-```
+Use **Run → C64 Ultimate** to edit, test or remove devices. The editor
+keeps the device ID stable. A single device is selected automatically.
+With several devices, choose one when launching or specify its ID in the
+launch configuration.
 
-Keep passwords out of settings. Clear a stored password before retiring
-its address. These profiles do not change Active Machine or VICE debugging.
+Theia stores passwords separately by address in its key store. If the
+system key store is unavailable the password may last only for this
+session. Leave the password field blank to keep the password for the
+entered address. To clear it, use **Set Network Password** and submit
+an empty password. Clear it before retiring an address.
 See [hardware launches](build-configuration.md#run-a-kickassembler-program-on-c64-ultimate) for KickAssembler. See [hardware playback](introduction_to_sidscore.md#hardware-playback) for SIDScore and SID files.
+
+### Device view and machine controls
+
+Choose **Run → C64 Ultimate → Show Devices**. Each device shows its host
+and the last PRG it accepted in this session. **Refresh** checks connectivity
+and reads firmware information without interrupting the machine. After one
+minute or a failed request, refresh again to enable machine controls. The
+view keeps the last known firmware visible while offline.
+
+- **Pause** stops the CPU. Hardware timers can keep running. **Resume**
+  releases the CPU.
+- **Reset** restarts the C64 with the current cartridge. **Reboot** reloads
+  the configured cartridge before resetting. Both discard the running program.
+- **Run last PRG** sends the current contents of the last accepted local
+  file. It does not rebuild the program. If the file was moved or deleted,
+  build again or select another PRG.
+- **Run cartridge** starts a local C64 CRT image and resets the machine.
+  You can also right-click a CRT in Explorer and choose **Run cartridge
+  on C64 Ultimate…**. Commander accepts images up to 16 MiB. The hardware
+  determines which cartridge types work. Use **Reboot** to restore the
+  configured cartridge.
+
+Check the destination before confirming. A successful request means the
+device accepted the command. Commander does not monitor CPU execution.
+An unsupported endpoint disables that control for the session until a
+refresh detects changed firmware or API version. If the connection drops,
+check the device before trying again. Refresh never repeats a command.
+
+### Drives and storage
+
+Open **Run → C64 Ultimate → Show Devices** and expand **Drives and storage**
+under the intended machine. **Check drives** reads drives A and B using
+the Ultimate REST service. Select an enabled drive by its letter and IEC
+bus number. If a drive is disabled, enable it on the Ultimate and refresh.
+
+- **Mount local D64** sends a disk image from this computer directly to
+  the selected drive. It does not make a permanent copy in device storage.
+- **Browse device** lists the root of the Ultimate file system. Open a
+  directory to load its contents. Use **Up** to return to its parent.
+  **Mount** beside a D64 uses the file at the displayed device path.
+- **Eject** removes the mounted disk. Before ejecting or replacing a disk,
+  check the current image in the confirmation prompt. Save any pending
+  changes first. If someone changes the disk during confirmation, refresh
+  the drives and try again.
+
+Commander mounts D64 files **read-only**. Disk writes from the C64 will
+report write protection. Use a compatible drive and a complete 35-, 40-
+or 42-track D64 with or without error bytes. Other formats can be stored
+on the device but cannot be mounted here.
+
+Browsing, uploading and checking remote images require the Ultimate FTP
+server on port 21. FTP uses the saved network password and sends passwords
+and data unencrypted. Only use it on a trusted network. A successful REST
+connection test does not check FTP.
+
+To copy a build output, browse to a writable device directory, choose
+**Upload local file** and select a nonempty file up to 16 MiB. Check both
+paths before confirming. Replacing an existing file requires **Overwrite**.
+The progress bar shows the transfer. Cancel before the final rename to
+leave the destination unchanged. Commander verifies the temporary file's
+size before renaming it. Uploading never mounts a disk automatically.
+
+If a transfer fails, check the FTP service, password, free space and write
+protection. Refresh the folder before retrying. A lost connection can leave
+a temporary `.part` file or a `.bak` copy of the original. Check the final
+file and keep the backup until you have verified the replacement.
+
+### Inspect C64 Ultimate memory
+
+Open **Run → C64 Ultimate → Show Devices** and expand **Memory** under
+the machine you want to inspect. Enter a hexadecimal address such as
+`$0400` or `0x0400`, or a decimal address such as `1024`. Choose 1–4096
+bytes without crossing `$FFFF`, then click **Read memory**.
+
+To use an assembly label, choose **Choose build (.dbg)…** and select
+the KickAssembler debug dump that matches the program on the machine.
+The default location is `out/<program>.dbg`. Enable `debugDump` and rebuild
+if the file is missing. Enter the label exactly as written, including case.
+The view shows the resolved range, selected dump and label source when
+available. If several labels match, use the address for the intended segment.
+Commander cannot verify which build is running on the hardware.
+
+**Refresh memory** reads the selected range again and highlights changes
+since the previous successful read. Hover over a highlighted byte to see
+its address and both values. Changing the input, selecting another build
+or moving the label to a different address starts a new comparison.
+A failed or incomplete read clears the hex display.
+
+Reads use the [Ultimate REST API](https://1541u-documentation.readthedocs.io/en/master/api/api_calls.html)
+and the current cartridge bus mapping. ROM, I/O and cartridge banking can
+change what appears at an address. Reading I/O registers may have side
+effects. Commander sends no pause, resume or write commands from this
+view. A running program can change memory between bytes, so a multi-byte
+value may be captured mid-update. Use **Pause** explicitly if needed and
+remember that timers can still run.
