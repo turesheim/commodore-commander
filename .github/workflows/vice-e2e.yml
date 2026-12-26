@@ -71,6 +71,12 @@ jobs:
       - name: Test native packaging helpers
         run: node --test tools/vice-embed/*.test.mjs
 
+      - name: Cache VICE C64 and drive resources
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/commodore-commander-vice-v3.10-data
+          key: vice-c64-v3.10-${{ hashFiles('tools/resolve-vice-ci-resources.sh') }}
+
       - name: Resolve VICE resources
         run: |
           vice_resources="$(bash tools/resolve-vice-ci-resources.sh)"
@@ -140,6 +146,12 @@ jobs:
             subversion \
             vice \
             xvfb
+
+      - name: Cache VICE C64 and drive resources
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/commodore-commander-vice-v3.10-data
+          key: vice-c64-v3.10-${{ hashFiles('tools/resolve-vice-ci-resources.sh') }}
 
       - name: Resolve VICE resources
         run: |
