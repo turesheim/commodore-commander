@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createSocket } from 'node:dgram';
+import { setTimeout as wait } from 'node:timers/promises';
 import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -97,9 +99,41 @@ test('monitor rolls back partial startup, isolates its owner and releases socket
   const token = await service.startMonitor(host);
   await service.stopMonitor('other window');
   await assert.rejects(service.startMonitor(host), /already|active/);
+  const sender = createSocket('udp4');
+  t.after(() => sender.close());
+  async function frame(id: number, rows = 272) {
+    const audio = Buffer.alloc(770, id);
+    audio.writeUInt16LE(id);
+    sender.send(audio, 11001, '127.0.0.1');
+    for (let line = 0; line < rows; line += 4) {
+      const packet = Buffer.alloc(780);
+      packet.writeUInt16LE(id, 2);
+      packet.writeUInt16LE(line === 268 ? line | 0x8000 : line, 4);
+      packet.writeUInt16LE(384, 6);
+      packet[8] = packet[9] = 4;
+      packet.fill(id, 12);
+      sender.send(packet, 11000, '127.0.0.1');
+      if (line % 16 === 0) await wait(1);
+    }
+  }
+  await frame(1);
+  assert.equal((await service.readMonitor(token))?.pixels[0], 1);
+  await frame(2, 100);
+  await wait(100);
+  await frame(3);
+  const recovered = await service.readMonitor(token);
+  assert.equal(recovered?.dropped, 1);
+  assert.equal(recovered?.pixels[0], 3);
+  assert.equal(recovered?.audio.at(-1), 3);
+  // A prolonged interruption must wake the outstanding reader and stop both streams.
   assert.equal(await service.readMonitor(token), undefined);
   assert.deepEqual(paths.slice(-2), ['/v1/streams/audio:stop', '/v1/streams/video:stop']);
   await service.stopMonitor(token);
   const next = await service.startMonitor(host);
+  await frame(4);
+  const restarted = await service.readMonitor(next);
+  assert.equal(restarted?.pixels[0], 4);
+  assert.equal(restarted?.audio.length, 768);
+  assert.equal(restarted?.dropped, 0);
   await service.stopMonitor(next);
 });

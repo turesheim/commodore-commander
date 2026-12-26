@@ -19,6 +19,11 @@ export function paint(image: ImageData, pixels: Uint8Array): void {
   }
 }
 
+// Keep the end of the first audio block ahead of the observed 58 ms
+// scheduling stalls. A partial startup block can be as short as 4 ms.
+const initialQueueSeconds = 0.075;
+const minimumLeadSeconds = 0.010;
+
 export class Presentation {
   private next = 0;
   private image?: ImageData;
@@ -42,10 +47,6 @@ export class Presentation {
 
   enqueue({ pixels, audio }: MonitorFrame): void {
     const now = this.audio.currentTime;
-    if (this.next < now || !this.next) {
-      if (this.next) this.underruns++;
-      this.next = now + 0.045;
-    }
     if (this.next - now > 0.1) return;
     if (audio.length) {
       const data = new DataView(audio.buffer, audio.byteOffset, audio.byteLength);
@@ -57,11 +58,15 @@ export class Presentation {
       const source = this.audio.createBufferSource();
       source.buffer = buffer;
       source.connect(this.output);
+      if (!this.next || this.next < now) {
+        if (this.next) this.underruns++;
+        this.next = now + Math.max(minimumLeadSeconds, initialQueueSeconds - buffer.duration);
+      }
       source.start(this.next);
       this.next += buffer.duration;
     }
     // Approximate the raster midpoint using the audio received with this frame.
-    this.pending.push({ time: this.next - 0.010, pixels });
+    this.pending.push({ time: (this.next || now + initialQueueSeconds) - 0.010, pixels });
     if (this.pending.length > 8) this.pending.shift();
     if (!this.animation) this.animation = requestAnimationFrame(this.draw);
   }

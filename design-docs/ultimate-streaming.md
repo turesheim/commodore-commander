@@ -130,7 +130,9 @@ Independent applications cannot detect each other's stream ownership.
 The receiver serves packed frames and stereo samples over Theia's binary
 RPC transport. It drops incomplete or superseded frames, retains up to
 100 ms of PCM and inserts silence for missing audio packets. Web Audio
-starts with a 45 ms scheduling margin. Video uses the audio clock and an
+targets 75 ms of queued sound at startup and after an underrun, including
+the first block's duration. The first sample gets at least 10 ms of lead.
+Video-only startup frames do not start the audio queue. Video uses the audio clock and an
 estimated raster midpoint. These are scheduling choices, not measurements
 of physical A/V synchronization. The backend requests shutdown after about
 three seconds without complete frames, audio or a reader. Normal application
@@ -144,3 +146,136 @@ the test device and the monitor reported 49–51 FPS with zero underruns.
 The receiver counted four dropped frames by the first status update and
 no further drops. Video starts before audio, so this includes startup.
 The stop button returned to idle. Neither test evaluated audible quality.
+
+## Monitor recovery and resource check
+
+On 2026-12-26, an isolated Electron 38.4.0 session on macOS 27.2.1
+(arm64, 10 logical CPUs) monitored a running demo on firmware 1.2.1,
+core 1.50, over IPv4 unicast on en7. The display ran at approximately
+50 FPS. The test left the running program intact. Electron output was
+muted at process level while Web Audio rendered the stereo stream.
+
+- Sample Electron's `app.getAppMetrics()` once per second. Sum
+  `cpu.percentCPUUsage` and `memory.workingSetSize` across the processes
+  returned at each sample. The three idle readings had medians of 0.04%
+  and 790 MiB. During the first 17 seconds of monitoring the medians were
+  2.24% and 893 MiB, peaking at 3.93% and 895 MiB. These are application
+  measurements including shared pages, not incremental decoder costs.
+- Start monitoring for eight seconds, mute for three, then unmute for six.
+  The display reported 44–51 FPS, four initial drops and one underrun before
+  muting. Neither toggle added an underrun. Audible transitions remain
+  untested.
+- Switch to an emulated profile. Both local UDP ports could be rebound and
+  received zero packets over one second. Select the device again and click
+  **Start monitoring**. Polling the canvas for its first opaque pixel every
+  50 ms detected a drawn frame within 321 ms of the click. This includes
+  startup and polling time. The next four samples showed zero underruns.
+- Quit with monitoring active. A separate two-second passive probe could
+  bind both ports and received zero packets. This verifies the observed
+  shutdown path without forcing a crash or disconnecting a cable.
+
+After building the extension, run
+`node --test packages/theia-extension/lib/test/ultimate-service.test.js`.
+The loopback test interrupts a partial frame for 100 ms, checks the next
+complete frame and audio, then withholds traffic until both streams stop.
+Explicit restart must produce fresh data without stale counters. This
+exercise requires free UDP ports 11000 and 11001 on loopback.
+
+### Repeat the Electron check
+
+Build with `npm run theia:build`. Reserve a device on a trusted LAN with
+a program already running. Starting streams can redirect another receiver
+and disables debug streaming. The check never uploads a PRG or resets the
+machine. Use an address accessible to a temporary Commander profile.
+
+```sh
+node tools/ultimate/monitor-smoke.cjs --reserved-device DEVICE_IPV4
+```
+
+Replace `DEVICE_IPV4` with a numeric IPv4 address. Append an optional number
+of seconds (8–660) to extend the initial live phase. The script launches a
+muted Electron window with a temporary workspace and settings. Leave the
+window visible and let it close itself. Each `Monitor sample` line contains
+JSON with the test phase, footer text, CPU percentage and working set in
+MiB. The script checks the temporary workspace before starting streams.
+The check fails if the view never draws, FPS disappears during playback,
+the mute control fails to switch, or either port stays occupied or receives
+device packets during the one-second checks. Inspect the counters even on
+success. A working video path can still have audio underruns.
+
+A repeat on the same setup measured 480 ms to the first drawn frame and
+272 ms on restart. Over the first 17 active samples the median reported
+CPU was 2.24% and median working set was 890 MiB. The third sample again
+showed one underrun before muting, with no additional underruns during
+the toggles. All three port checks passed. The next section examines the early underrun.
+
+### Scheduling diagnostics
+
+The smoke test observes Web Audio buffer starts and canvas writes inside
+the temporary renderer. It logs timing metadata without recording media.
+`maxPaintIntervalMs` measures the longest interval between canvas writes.
+The `audioMs` fields summarize each sampling interval in milliseconds.
+
+| Field | Meaning |
+| --- | --- |
+| `maxCallInterval` | Longest wall-clock interval between scheduling calls |
+| `maxClockInterval` | Largest advance of the audio clock between calls |
+| `minRemaining` | Least time left in the previously queued audio when scheduling the next block. Negative means the queue ran dry. |
+| `maxGap` | Largest positive gap between one scheduled end and the next start |
+| `maxQueued` | Greatest time from scheduling a block to its scheduled end |
+
+With the original fixed 45 ms startup delay, a 58.1 ms interval between
+calls left a 9.4 ms deficit. Restarting added another 45 ms, producing
+a 54.4 ms gap in the schedule. Startup could begin on a video frame with
+no audio, or the first audio block could be only a few milliseconds long.
+Scheduling from the first nonempty block and accounting for its duration
+makes the initial queue less sensitive to that variation. This trades
+some startup latency for protection against short stalls.
+
+Three muted Electron checks on the same hardware reported zero scheduling
+gaps and zero underruns with the new queue target. In the first, the
+longest scheduling interval was 67.7 ms and the minimum remaining audio
+was 6.0 ms. The extended run (60 seconds live plus mute, unmute and restart)
+had a maximum canvas write interval of 32.5 ms and at least 47.0 ms of
+audio remaining. These first two checks used a launcher that accidentally
+passed the application entry script as the workspace. A third check with
+the isolated workspace verified at startup measured 29.8 ms between canvas
+writes at most and at least 48.2 ms remaining. The trace does not identify
+the cause of the scheduling pauses or measure physical output latency.
+
+## Measuring physical presentation timing
+
+Reserve the hardware before running this test. **The PRG replaces the
+running program and produces repeating flashes and clicks.** Start at
+low volume. Assemble from the repository root with
+`java -jar resources/KickAss.jar tools/ultimate/av-pulse.asm -odir /tmp`
+on macOS or Linux. Open the resulting `av-pulse.prg` in Commander and
+choose **Run on C64 Ultimate** only when a reset is safe.
+
+The PAL fixture draws a bright horizontal band and gates a short SID
+noise burst every 50 frames. Space on the C64 or 720 pulses triggers a
+restart. A PAL VICE register trace showed the writes to $D020 and $D404
+six CPU cycles apart on raster line 128 for three successive events.
+The hardware run and physical measurements are still pending.
+
+1. Start the monitor and capture both displays and both audio outputs
+   against one clock. For example, use light sensors on the same part of
+   each band and record their outputs alongside the two audio feeds on
+   one recorder. Record the sample rate, device models, routing and onset
+   thresholds. Keep the monitor unmuted.
+2. Match the same pulse across all four channels. Use milliseconds from
+   a single recording origin. Omit an entire row for a missed detection
+   and report the count. Never shift later events to fill a gap.
+3. Save a CSV with this exact header and one numeric row per matched pulse.
+
+   ```csv
+   directVideoMs,directAudioMs,monitorVideoMs,monitorAudioMs
+   ```
+
+4. Run `node tools/ultimate/av-timing.mjs events.csv`. The report requires
+   at least 30 pairs in each of the first and eleventh minutes, measured
+   from the first direct video event. Keep the original clock across both
+   windows. The tool reports median and signed largest absolute values.
+   Positive A/V offset means audio follows video. Added skew subtracts
+   the direct output's offset. Drift is the later median minus the first.
+   Run `node --test tools/ultimate/*.test.mjs` to check the calculations.
