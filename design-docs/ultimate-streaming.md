@@ -179,6 +179,33 @@ complete frame and audio, then withholds traffic until both streams stop.
 Explicit restart must produce fresh data without stale counters. This
 exercise requires free UDP ports 11000 and 11001 on loopback.
 
+### Repeat the Electron check
+
+Build with `npm run theia:build`. Reserve a device on a trusted LAN with
+a program already running. Starting streams can redirect another receiver
+and disables debug streaming. The check never uploads a PRG or resets the
+machine. Use an address accessible to a temporary Commander profile.
+
+```sh
+node tools/ultimate/monitor-smoke.cjs --reserved-device DEVICE_IPV4
+```
+
+Replace `DEVICE_IPV4` with a numeric IPv4 address. The script launches a
+muted Electron window with a temporary workspace and settings. Leave the
+window visible and let it close itself. Each `Monitor sample` line contains
+JSON with the test phase, footer text, CPU percentage and working set in
+MiB. The check fails if the view never draws, FPS disappears during playback,
+the mute control fails to switch, or either port stays occupied or receives
+device packets during the one-second checks. Inspect the counters even on
+success. A working video path can still have audio underruns.
+
+A repeat on the same setup measured 480 ms to the first drawn frame and
+272 ms on restart. Over the first 17 active samples the median reported
+CPU was 2.24% and median working set was 890 MiB. The third sample again
+showed one underrun before muting, with no additional underruns during
+the toggles. All three port checks passed. The recurring early underrun
+warrants investigation before judging audio quality.
+
 ## Measuring physical presentation timing
 
 Reserve the hardware before running this test. **The PRG replaces the
