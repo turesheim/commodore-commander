@@ -122,4 +122,4 @@ To edit or remove profiles, open user settings JSON and edit
 
 Keep passwords out of settings. Clear a stored password before retiring
 its address. These profiles do not change Active Machine or VICE debugging.
-To run an assembly project or SIDScore, build or export a PRG first.
+See [hardware launches](build-configuration.md#run-a-kickassembler-program-on-c64-ultimate) for KickAssembler. Export a PRG first for SIDScore.

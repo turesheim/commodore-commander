@@ -1,3 +1,4 @@
+import { ULTIMATE_TYPE } from '../common/ultimate-launch';
 import { ConnectionHandler, RpcConnectionHandler } from '@theia/core/lib/common';
 import { BackendApplicationContribution } from '@theia/core/lib/node/backend-application';
 import { ContainerModule } from '@theia/core/shared/inversify';
@@ -45,6 +46,21 @@ export default new ContainerModule((bind) => {
   bind(BackendApplicationContribution).toService(CommodoreViceEmbedServiceImpl);
   bind(CommodoreViceDebugAdapterContribution).toSelf().inSingletonScope();
   bind(DebugAdapterContribution).toService(CommodoreViceDebugAdapterContribution);
+  // Advertise a launch configuration to Theia's picker. The frontend handles
+  // Run Without Debugging and never opens a DAP connection for this type.
+  bind(DebugAdapterContribution).toConstantValue({
+    type: ULTIMATE_TYPE,
+    label: 'C64 Ultimate (run only)',
+    getSchemaAttributes: () => [{
+      type: 'object', required: ['type', 'name', 'request', 'program', 'device'],
+      properties: {
+        type: { enum: [ULTIMATE_TYPE] }, request: { enum: ['launch'] },
+        name: { type: 'string' },
+        program: { type: 'string', description: 'Workspace-relative path to the KickAssembler runProgram.' },
+        device: { type: 'string', description: 'Device ID from C64 Ultimate user settings.' }
+      }
+    }]
+  });
   bind(ConnectionHandler)
     .toDynamicValue((context) =>
       new RpcConnectionHandler<KickAssemblerBuildClient>(

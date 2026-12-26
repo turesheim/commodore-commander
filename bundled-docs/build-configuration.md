@@ -316,3 +316,30 @@ Theia follows the usual VS Code-style workflow:
   present; otherwise the debug adapter falls back to the default C64 profile
 - the right toolbar exposes Commodore machine selection for reference filtering
   and machine-profile UI; it is not a direct selected-machine launcher
+
+## Run a KickAssembler program on C64 Ultimate
+
+First add a device in [Runtime Setup](runtime-setup.md#c64-ultimate).
+Right-click an assembly source in Explorer and choose **Build and Run on
+C64 Ultimate…** for a one-off run. Choose the destination and confirm
+the reset. Commander builds the resolved program with the active profile.
+
+For repeat runs, add an entry to the `configurations` array in
+`.theia/launch.json`. Use the device ID from user settings and the PRG
+path matching the program's `runProgram` in the active build profile.
+
+```json
+{
+  "name": "Game on office C64",
+  "type": "commodore-ultimate",
+  "request": "launch",
+  "device": "office",
+  "program": "${workspaceFolder}/out/Game.prg"
+}
+```
+
+Select this entry in Run and Debug and use **Run Without Debugging**
+(Ctrl+F5). An optional `preLaunchTask` runs instead of the automatic
+KickAssembler build. Use a foreground task that exits successfully and
+rewrites the selected PRG. A failed task, missing file or unchanged output
+stops the upload. Select a VICE launch configuration for F5 debugging.
