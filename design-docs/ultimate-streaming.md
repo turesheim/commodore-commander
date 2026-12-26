@@ -1,0 +1,90 @@
+# C64 Ultimate streaming investigation
+
+[Issue #139](https://github.com/turesheim/commodore-commander/issues/139)
+remains open. A passive receiver can recognize the documented formats.
+Defer a product monitor until a real device test establishes latency, audio
+quality and firmware compatibility.
+
+## Documented behavior
+
+[Commodore's download center](https://commodore.net/downloads/) lists
+streaming software for the Commodore 64 Ultimate and Ultimate 64. The
+[firmware API](https://1541u-documentation.readthedocs.io/en/master/api/api_calls.html)
+labels stream controls U64 only. Verify the specific product, firmware and
+core on each test machine. No minimum C64U firmware has been established here.
+Use a trusted wired LAN, a reachable receiver IPv4 address and inbound UDP
+ports 11000 (video) and 11001 (audio). Prefer unicast. Avoid multicast flooding.
+
+The [data stream specification](https://1541u-documentation.readthedocs.io/en/master/data_streams.html)
+defines two independent UDP streams. Both use wrapping 16-bit sequence numbers.
+
+| Stream | Packet format | Timing |
+| --- | --- | --- |
+| Video | 780 bytes. A 12-byte header identifies the frame and first line. Four 384-pixel rows follow with two VIC palette indices per byte, low nibble first. Bit 15 of the line marks the last packet. | PAL 272 lines, NTSC 240. At 50 PAL frames per second the payload is about 21.2 Mbit/s. |
+| Audio | 770 bytes. A two-byte header precedes 192 interleaved signed 16-bit little-endian stereo pairs, left first. | About 4 ms per packet. PAL 47,983 Hz and NTSC 47,940 Hz. A fixed 48 kHz sink can drift. |
+
+Starting video disables debug streaming. Starting a stream may redirect an
+existing receiver. Do not use an occupied device. A receiver closing its
+sockets does not stop transmission.
+
+## Reproduce the receiver check
+
+Run `node --test tools/ultimate/stream-probe.test.mjs` for synthetic PAL,
+NTSC, loss, duplicate, out-of-order and sequence wrap cases. For a live
+test, use a device explicitly reserved for this experiment.
+
+1. Save the product, firmware and core values from `GET /v1/info`, plus
+   the video mode, network and host details. Verify both streams are free
+   and debug streaming is off.
+2. Start `node tools/ultimate/stream-probe.mjs LOCAL_IP DEVICE_IP 60`.
+   Substitute numeric IPv4 addresses. The probe listens only, filters by
+   source, and retains counters without saving audio or images.
+3. After the listening message, start video and audio on the device using
+   the receiver IP and default ports. The equivalent authenticated HTTP
+   requests are `PUT /v1/streams/video:start?ip=LOCAL_IP` and
+   `PUT /v1/streams/audio:start?ip=LOCAL_IP`. Keep credentials out of logs.
+4. Stop each stream you started with `PUT /v1/streams/video:stop` and
+   `PUT /v1/streams/audio:stop`, including on cancellation or partial
+   startup. Check the device directly if the network fails. The passive
+   probe closes its own sockets on timeout or interruption.
+5. Repeat for each mode. Record complete and incomplete frames, sequence
+   gaps, late packets, maximum arrival gaps, process CPU and resident bytes.
+   A partial frame at the ending boundary is excluded. Missing counts are
+   forward sequence gaps. Late packets do not repair those gaps. Restart the
+   probe for a new stream session.
+
+A three-second loopback check sent 100 synthetic PAL frames and 500 audio
+packets, deliberately omitting one packet of each kind. The probe counted
+99 complete frames, one incomplete frame, 499 audio packets and one gap
+in each stream. It used about 1.4% of one CPU core and 17.5 MB resident
+memory over that interval, including idle time. These values exclude
+decoding and presentation.
+
+## Remaining hardware experiment
+
+Arrival times lack a shared presentation clock. First arrival includes
+operator delay and does not measure end-to-end latency. Use an authorized
+test signal with a simultaneous flash and click. Record the direct output
+and monitored output against a common clock. Compare flash and click
+onsets for at least 30 events at startup and again after ten minutes.
+Report median and worst-case lag, audio relative to video, drift, CPU and
+memory. Repeat during a brief receiver interruption and record time to the
+first complete frame and clean audio. Verify stop behavior and resource
+release on close, quit and network loss. No hardware measurements have
+been made yet.
+
+## Integration recommendation
+
+Keep UDP reception in the Node backend, separate from the VICE process,
+monitor and input handlers. Discard incomplete frames at a frame boundary.
+Convert indexed pixels to RGBA in a bounded buffer. Extract the latest-frame
+scheduling pattern in `vice-embed-frame-stream.ts` and reuse canvas scaling
+and painting from `vice-embedded-widget.tsx`. The existing VICE WebSocket
+header differs from the Ultimate datagram header. Audio needs its own
+bounded buffer, clock correction and underrun handling. Check for gaps
+before using the stream to judge SIDScore playback quality.
+
+A future active receiver should track stream ownership per device across
+windows, stop only the streams it started, and release the UDP sockets,
+animation callbacks and audio resources on view disposal and backend
+shutdown. Report uncertain stops and require explicit restart after loss.
