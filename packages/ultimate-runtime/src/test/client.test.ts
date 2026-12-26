@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer, RequestListener } from 'node:http';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { deviceHost, UltimateClient } from '../index';
+import { deviceHost, sidSongs, UltimateClient } from '../index';
 
 const program = Buffer.from([1, 8, 0, 255, 96]);
 
@@ -94,4 +94,46 @@ test('a stalled upload is ambiguous and never automatically repeated', async () 
       /timed out.*unknown/);
   });
   assert.equal(calls, 1);
+});
+
+function sidFile() {
+  const bytes = Buffer.alloc(130);
+  bytes.write('PSID');
+  bytes.writeUInt16BE(2, 4);
+  bytes.writeUInt16BE(124, 6);
+  bytes.writeUInt16BE(3, 14);
+  bytes.writeUInt16BE(2, 16);
+  return bytes;
+}
+
+test('SID playback omits the default song parameter and sends explicit one-based song numbers', async () => {
+  const paths: string[] = [];
+  const bytes = sidFile();
+  assert.deepEqual(sidSongs(bytes), { count: 3, start: 2 });
+  await mock(async (req, res) => {
+    assert.equal(req.method, 'POST');
+    paths.push(req.url!);
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    assert(Buffer.concat(chunks).includes(bytes));
+    res.end('{"errors":[]}');
+  }, async host => {
+    const client = new UltimateClient(host);
+    await client.playSid(bytes, 'Music.sid');
+    await client.playSid(bytes, 'Music.sid', 3);
+    for (const song of [0, 1.5, 4]) {
+      await assert.rejects(client.playSid(bytes, 'Music.sid', song), /Select a song/);
+    }
+    await assert.rejects(client.playSid(program, 'wrong.sid'), /PSID/);
+  });
+  assert.deepEqual(paths, ['/v1/runners:sidplay', '/v1/runners:sidplay?songnr=3']);
+});
+
+test('reads RSID headers and rejects truncated data or invalid defaults', () => {
+  const bytes = sidFile();
+  bytes.write('RSID');
+  assert.equal(sidSongs(bytes).start, 2);
+  assert.throws(() => sidSongs(bytes.subarray(0, 124)), /Invalid SID/);
+  bytes.writeUInt16BE(4, 16);
+  assert.throws(() => sidSongs(bytes), /Invalid SID/);
 });

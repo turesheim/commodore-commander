@@ -9,5 +9,7 @@ export interface UltimateService {
   validateHost(host: string): Promise<string>;
   setPassword(host: string, password: string): Promise<void>;
   info(host: string): Promise<UltimateInfo>;
+  sidSongs(resourceUri: string): Promise<{ count: number; start: number }>;
+  playSid(host: string, resourceUri: string, song?: number): Promise<void>;
   runPrg(host: string, resourceUri: string): Promise<void>;
 }

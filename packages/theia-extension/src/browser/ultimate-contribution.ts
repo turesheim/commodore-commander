@@ -3,6 +3,7 @@ import { CommandContribution, CommandRegistry, MessageService, QuickInputService
 import { PreferenceContribution, PreferenceScope, PreferenceService } from '@theia/core/lib/common/preferences';
 import URI from '@theia/core/lib/common/uri';
 import { inject, injectable } from '@theia/core/shared/inversify';
+import { launchConfirmedPrg } from '../common/ultimate-launch';
 import { UltimateProfile, UltimateService } from '../common/ultimate-service';
 
 const DEVICES = 'commodoreCommander.ultimate.devices';
@@ -95,20 +96,44 @@ export class UltimateContribution implements CommandContribution {
     return selected?.value;
   }
 
+  playSid(uri: URI): Promise<void> {
+    return this.perform(async () => {
+      const { count, start } = await this.service.sidSongs(uri.toString());
+      let song: number | undefined;
+      if (count > 1) {
+        const choices = Array.from({ length: count }, (_, i) => ({ label: 'Song ' + (i + 1), value: i + 1 }));
+        const selected = await this.input.pick([{ label: `File default (song ${start})`, value: 0 }, ...choices],
+          { placeHolder: `Play ${uri.path.base}` });
+        if (!selected) return;
+        song = selected.value || undefined;
+      }
+      const device = await this.choose();
+      if (!device) return;
+      const target = `${device.name} (${device.host})`;
+      if (!await new ConfirmDialog({
+        title: 'Play on C64 Ultimate',
+        msg: `Interrupt the current program on ${target} and play ${uri.path.base}, song ${song ?? start}?`,
+        ok: 'Play', cancel: 'Cancel'
+      }).open()) return;
+      await this.service.playSid(device.host, uri.toString(), song);
+      void this.messages.info(`${target} accepted ${uri.path.base} for playback.`);
+    });
+  }
+
   runPrg(uri: URI, deviceId?: string, prepare?: () => Promise<void>): Promise<void> {
     return this.perform(async () => {
       const device = await this.choose(deviceId);
       if (!device) return;
       await this.service.validateHost(device.host);
       const target = `${device.name} (${device.host})`;
-      const confirmed = await new ConfirmDialog({
+      const dialog = new ConfirmDialog({
         title: 'Run on C64 Ultimate',
         msg: `Reset ${target} and run ${uri.path.base}? The current program will be lost.`,
         ok: 'Reset and Run', cancel: 'Cancel'
-      }).open();
-      if (!confirmed) return;
-      await prepare?.();
-      await this.service.runPrg(device.host, uri.toString());
+      });
+      const sent = await launchConfirmedPrg(() => dialog.open(), prepare,
+        () => this.service.runPrg(device.host, uri.toString()));
+      if (!sent) return;
       void this.messages.info(`${target} accepted ${uri.path.base} for execution.`);
     });
   }

@@ -20,3 +20,14 @@ export async function buildFreshPrg(revision: () => Promise<string | undefined>,
   const after = await revision();
   if (!after || after === before) throw new Error('Build did not update the selected PRG. Nothing was sent.');
 }
+
+export async function launchConfirmedPrg(
+  confirm: () => Promise<boolean | undefined>,
+  prepare: (() => Promise<void>) | undefined,
+  send: () => Promise<void>
+): Promise<boolean> {
+  if (!await confirm()) return false;
+  await prepare?.();
+  await send();
+  return true;
+}

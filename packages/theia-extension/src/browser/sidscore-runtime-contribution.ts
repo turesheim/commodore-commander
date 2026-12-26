@@ -1,3 +1,4 @@
+import { UltimateContribution } from './ultimate-contribution';
 import { Soundboard, type EffectCatalog, type EffectState } from '../common/sidscore-soundboard';
 import * as React from 'react';
 
@@ -188,6 +189,9 @@ export class SidScoreRuntimeContribution
   @inject(MessageService)
   protected readonly messageService!: MessageService;
 
+  @inject(UltimateContribution)
+  protected readonly ultimate!: UltimateContribution;
+
   @inject(SelectionService)
   protected readonly selectionService!: SelectionService;
 
@@ -307,6 +311,26 @@ export class SidScoreRuntimeContribution
         this.playbackState === 'loading',
       isVisible: () => true
     });
+    commands.registerCommand({
+      id: 'commodoreCommander.sidscore.ultimate', label: 'Export and Run on C64 Ultimate…'
+    }, {
+      execute: () => this.runScore(this.getActiveEditorSidScoreResource()),
+      isEnabled: () => !!this.getActiveEditorSidScoreResource() && !this.exportInProgress,
+      isVisible: () => !!this.getActiveEditorSidScoreResource()
+    });
+    commands.registerCommand({ id: 'commodoreCommander.sidscore.ultimate.navigator' }, {
+      execute: () => this.runScore(this.getSelectedScoreFile()),
+      isEnabled: () => !this.exportInProgress && !!this.getSelectedScoreFile(),
+      isVisible: () => !!this.getSelectedScoreFile()
+    });
+    commands.registerCommand({ id: 'commodoreCommander.sid.ultimate', label: 'Play on C64 Ultimate…' }, {
+      execute: () => {
+        const uri = this.getSelectedScoreFile('.sid');
+        return uri && this.ultimate.playSid(uri);
+      },
+      isEnabled: () => !!this.getSelectedScoreFile('.sid'),
+      isVisible: () => !!this.getSelectedScoreFile('.sid')
+    });
     for (const { command, format } of scoreExports) {
       commands.registerCommand(command, {
         execute: () => this.exportScore(format),
@@ -324,17 +348,24 @@ export class SidScoreRuntimeContribution
     }
   }
 
-  protected getSelectedScoreFile(): URI | undefined {
+  protected getSelectedScoreFile(extension?: string): URI | undefined {
     const { selection } = this.selectionService;
     if (Array.isArray(selection) && selection.length !== 1) return undefined;
     const node = Array.isArray(selection) ? selection[0] : selection;
     if (!FileNode.is(node)) return undefined;
     const uri = node.fileStat.resource;
-    return uri.scheme === 'file' && isSidScoreFileExtension(uri.path.ext) ? uri : undefined;
+    const matches = extension ? uri.path.ext.toLowerCase() === extension : isSidScoreFileExtension(uri.path.ext);
+    return uri.scheme === 'file' && matches ? uri : undefined;
   }
 
   override registerMenus(menus: MenuModelRegistry): void {
     super.registerMenus(menus);
+    menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
+      commandId: 'commodoreCommander.sidscore.ultimate.navigator', label: 'Export and Run on C64 Ultimate…', order: '3'
+    });
+    menus.registerMenuAction(NavigatorContextMenu.NAVIGATION, {
+      commandId: 'commodoreCommander.sid.ultimate', label: 'Play on C64 Ultimate…', order: '3'
+    });
     const exportMenu = [...CommonMenus.FILE_SAVE, 'sidscore-export'];
     const navigatorMenu = [...NavigatorContextMenu.NAVIGATION, 'sidscore-export'];
     menus.registerSubmenu(exportMenu, 'Export SIDScore');
@@ -577,6 +608,19 @@ export class SidScoreRuntimeContribution
     }
   }
 
+  protected async runScore(uri?: URI): Promise<void> {
+    if (!uri || this.exportInProgress) return;
+    const output = toSidScoreExportOutputUri(uri, 'prg');
+    await this.ultimate.runPrg(output, undefined, async () => {
+      if (this.exportInProgress) throw new Error('Another export is already in progress.');
+      const result = await this.writeScore('prg', uri);
+      if (result.format !== 'prg' || new URI(result.outputUri).toString() !== output.toString() ||
+        !(Number(result.outputByteLength) > 2)) {
+        throw new Error('SIDScore did not return the requested PRG.');
+      }
+    });
+  }
+
   protected async exportScore(
     format: SidScoreExportFormat,
     resourceUri = this.getActiveEditorSidScoreResource()
@@ -587,19 +631,8 @@ export class SidScoreRuntimeContribution
       return;
     }
 
-    this.exportInProgress = true;
-    this.toolbarDidChangeEmitter.fire();
     try {
-      const { sourceText, currentSubtune } = await this.readScore(resourceUri);
-      const outputUri = toSidScoreExportOutputUri(resourceUri, format);
-      const result = await this.sidScoreRuntimeService.exportScore({
-        resourceUri: resourceUri.toString(),
-        outputUri: outputUri.toString(),
-        format,
-        sidModel: this.getInstrumentWidget()?.getSidModel(),
-        subtune: currentSubtune,
-        sourceText
-      });
+      const result = await this.writeScore(format, resourceUri);
       this.messageService.info(
         `Exported ${resourceUri.path.base} to ${result.outputPath} (${formatExportByteLength(result.outputByteLength)}).`
       );
@@ -607,6 +640,23 @@ export class SidScoreRuntimeContribution
       this.messageService.error(
         `Could not export SIDScore: ${toErrorMessage(error)}`
       );
+    }
+  }
+
+  private async writeScore(format: SidScoreExportFormat, resourceUri: URI) {
+    this.exportInProgress = true;
+    this.toolbarDidChangeEmitter.fire();
+    try {
+      const { sourceText, currentSubtune } = await this.readScore(resourceUri);
+      const outputUri = toSidScoreExportOutputUri(resourceUri, format);
+      return await this.sidScoreRuntimeService.exportScore({
+        resourceUri: resourceUri.toString(),
+        outputUri: outputUri.toString(),
+        format,
+        sidModel: this.getInstrumentWidget()?.getSidModel(),
+        subtune: currentSubtune,
+        sourceText
+      });
     } finally {
       this.exportInProgress = false;
       this.toolbarDidChangeEmitter.fire();
@@ -985,9 +1035,11 @@ export class SidScoreRuntimeContribution
           'aria-label': 'Export SIDScore',
           disabled,
           onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
-            const format = event.currentTarget.value as SidScoreExportFormat;
+            const format = event.currentTarget.value as SidScoreExportFormat | 'ultimate';
             event.currentTarget.value = '';
-            if (format) {
+            if (format === 'ultimate') {
+              void this.runScore(resourceUri);
+            } else if (format) {
               void this.exportScore(format, resourceUri);
             }
           },
@@ -1010,6 +1062,7 @@ export class SidScoreRuntimeContribution
           },
           this.exportInProgress ? 'Exporting...' : 'Export...'
         ),
+        React.createElement('option', { value: 'ultimate' }, 'Export and Run on C64 Ultimate…'),
         ...scoreExports.map(({ format, label }) =>
           React.createElement('option', { key: format, value: format }, label)
         )
