@@ -1,4 +1,4 @@
-export const SID_SCORE_CLI_JAR_FILENAME = 'sidscore-cli-0.9.0.jar';
+export const SID_SCORE_CLI_JAR_FILENAME = 'sidscore-cli-0.10.0.jar';
 export const SID_SCORE_REQUIRED_JAVA_RELEASE = 21;
 
 const MACOS_MIDI_SYSTEM_PROPERTIES = [

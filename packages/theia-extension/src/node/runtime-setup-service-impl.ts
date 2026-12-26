@@ -68,7 +68,7 @@ export class RuntimeSetupServiceImpl implements RuntimeSetupService {
         assertReadable(getBundledKickAssemblerJarPath(), 'Kick Assembler JAR'),
         assertReadable(getBundledSidScoreCliJarPathForBuild(), 'SIDScore JAR')
       ]);
-      return { name: 'Bundled tools', state: 'ready', detail: 'Kick Assembler and SIDScore 0.9.0 JARs are readable.' };
+      return { name: 'Bundled tools', state: 'ready', detail: 'Kick Assembler and SIDScore 0.10.0 JARs are readable.' };
     } catch (error) {
       return { name: 'Bundled tools', state: 'error', detail: `${errorMessage(error)}\nReinstall the product if bundled files are missing.` };
     }

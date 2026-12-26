@@ -36,7 +36,7 @@ the current platform; the default output is under `dist/nightly`.
 The nightly workflow targets macOS, Windows, and Linux. It skips packaging when
 the branch commit matches its last successful run; manual dispatch can set
 `force` to rebuild it. Package smoke tests run before upload. Packages include
-app assets, bundled documentation, Kick Assembler, SIDScore 0.9.0 (Java 21+),
+app assets, bundled documentation, Kick Assembler, SIDScore 0.10.0 (Java 21+),
 and applicable VICE assets. The patched embedded VICE build is currently
 supplied for macOS Apple Silicon, Windows x64 and Linux x64 (Ubuntu 24.04 baseline). Stock external
 VICE is an optional compatibility mode.
