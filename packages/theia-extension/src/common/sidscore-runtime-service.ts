@@ -15,6 +15,7 @@ export const SidScoreRuntimeServicePath =
 export const SidScoreRuntimeService = Symbol('SidScoreRuntimeService');
 
 export type SidScoreSidModel = '6581' | '8580';
+export const DEFAULT_SID_MODEL: SidScoreSidModel = '8580';
 
 export interface SidScorePlayRequest {
   effectsOnly?: boolean;
