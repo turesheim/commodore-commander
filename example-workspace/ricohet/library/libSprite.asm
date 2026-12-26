@@ -267,6 +267,12 @@ reslo:
 balllo:
     .byte %00000000
 draw_sprite:
+    lda mode
+    cmp #MODE_INTRO
+    bne !+
+    lda SpriteIndex
+    bne animate_ball
+!:
     // VIC-II position registers are consecutive X/Y pairs.
     lda SpriteIndex
     asl
@@ -285,6 +291,7 @@ draw_sprite:
     lda SpriteIndex
     beq draw_sprite_end         // Only animate the balls
 
+animate_ball:
     jsr get_frame               // Load the current animation frame into A
     sta temp                    // Keep current frame in temp
 
@@ -602,7 +609,7 @@ ball_lost:
     lda mode
     cmp #MODE_INTRO
     bne lost_in_game
-    // Re-serve just the missed ball so the demo always has four in play.
+    // Re-serve just the missed ball without interrupting the others.
     ldx SpriteIndex
     lda spriteOffsets,x
     tax
@@ -1381,6 +1388,81 @@ check_paddle_collision:
         jsr get_flags
         ora #%00000001
         jsr store_flags
+    rts
+
+// Publish all positions before the raster reaches the playfield.
+// VIC registers retain the last safe positions throughout this tick.
+publish_demo_positions:
+    .for (var ball = 1; ball <= DemoBallCount; ball++) {
+        lda SpriteMem + ball*spritelen + yl
+        sta SP0Y + 2*ball
+        lda SpriteMem + ball*spritelen + xl
+        sta SP0X + 2*ball
+    }
+    rts
+
+// Carry clear for differences -(limit-1)..(limit-1). The playfield
+// spans less than 256-limit pixels on either axis.
+.macro demo_axis_distance(axis, limit) {
+    lda SpriteMem + axis,x
+    sec
+    sbc SpriteMem + axis,y
+    clc
+    adc #(limit-1)
+    cmp #(2*limit-1)
+}
+
+.macro demo_swap_velocity(component) {
+    lda SpriteMem + component,x
+    pha
+    lda SpriteMem + component,y
+    sta SpriteMem + component,x
+    pla
+    sta SpriteMem + component,y
+}
+
+// Check against accepted moves and balls still waiting their turn.
+// This keeps the moving ball's previous spot free for rollback.
+resolve_demo_move:
+    ldx SpriteIndex
+    lda spriteOffsets,x
+    tax
+    stx ballCollisionOffset
+    ldy #DemoBallCount*spritelen
+demo_test_ball:
+    tya
+    cmp ballCollisionOffset
+    beq demo_next_ball
+    demo_axis_distance(xl, BallCollisionThresholdX)
+    bcs demo_next_ball
+    demo_axis_distance(yl, BallCollisionThresholdY)
+    bcc demo_bounce
+demo_next_ball:
+    tya
+    sec
+    sbc #spritelen
+    tay
+    bne demo_test_ball
+    rts
+
+demo_bounce:
+    sty ballCollisionOtherOffset
+    lda SpriteIndex
+    asl
+    tay
+    lda SP0X,y
+    sta SpriteMem + xl,x
+    lda SP0Y,y
+    sta SpriteMem + yl,x
+    ldy ballCollisionOtherOffset
+
+    // Exchange velocity only along the axis that closed the gap.
+    demo_axis_distance(xl, BallCollisionThresholdX)
+    bcs !+
+    demo_swap_velocity(yv)
+    rts
+!:
+    demo_swap_velocity(xv)
     rts
 
 /*

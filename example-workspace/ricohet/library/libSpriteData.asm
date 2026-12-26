@@ -91,7 +91,7 @@ spriteOffsets:
     php
     ldx SpriteIndex
     .if (field == xv || field == yv) {
-        // Sprites 1–4 are balls. The paddle is positioned directly.
+        // Sprites 1–3 are balls. The paddle is positioned directly.
         cpx #1
         bcc !+
         cpx #DemoBallCount+1

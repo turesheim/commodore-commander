@@ -38,8 +38,8 @@ BallFramePtr:
 /*******************************************************************************
  GAMEPLAY CONSTANTS
 *******************************************************************************/
-.const DemoBallCount = 4
-.const DemoSpriteMask = %11011111 // Logo, four balls and paddle
+.const DemoBallCount = 3
+.const DemoSpriteMask = %11000000 | ((1 << (DemoBallCount + 1)) - 1) // Logo, balls and paddle
 
 .const MODE_GAME  = $00     // Actually play the game
 .const MODE_INTRO = $01     // Show intro screen and demo mode
@@ -236,8 +236,6 @@ initialize:
     sta SP0COL+2
     lda #$06                    // Set sprite #3 -ball individual color
     sta SP0COL+3
-    lda #$07                    // Yellow for the fourth demo ball
-    sta SP0COL+4
 
     jsr paddle_disable_wide_silent // Ensure the paddle uses the default geometry
 
@@ -248,7 +246,6 @@ initialize:
     sta SPRITE0PTR+1            // Sprite #1 - ball #1
     sta SPRITE0PTR+2            // Sprite #2 - ball #2
     sta SPRITE0PTR+3            // Sprite #3 - ball #3
-    sta SPRITE0PTR+4            // Sprite #4 - demo only
 
 /*
     Itema Logo Sprites
@@ -406,6 +403,7 @@ finish_intro_sequence:
     lda #DemoBallCount
     sta BallCount
     jsr reset_sprite_data
+    jsr publish_demo_positions
     lda #DemoSpriteMask
     sta SPENA
 
@@ -472,6 +470,7 @@ start_game:
    paddle offset to get a bit of an angle.
 *******************************************************************************/
 demo_input:
+    jsr publish_demo_positions
     // test if the fire button on paddle 2 is pressed,
     // if so start the game instead of doing demo mode input
     lda CIAPRB
@@ -726,6 +725,12 @@ paddle_color_apply:
         jsr draw_sprite
         jsr check_brick_collision
         jsr check_paddle_collision
+        lda mode
+        cmp #MODE_INTRO
+        bne next_sprite
+        lda SpriteIndex
+        beq next_sprite
+        jsr resolve_demo_move
 
     next_sprite:
         lda SpriteIndex
@@ -735,9 +740,12 @@ paddle_color_apply:
         jmp animation_loop
 
     done:
-        // Check whether or not any balls are colliding _after_ all the
-        // calculations and movements have been done for this frame.
+        // Gameplay resolves pairs after all balls have moved.
+        lda mode
+        cmp #MODE_INTRO
+        beq !+
         jsr check_ball_collisions
+    !:
         asl VICIRQ              // Clear interrupt flag
         jmp IRQROMEXIT          // set flag and end
 
