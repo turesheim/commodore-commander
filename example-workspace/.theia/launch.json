@@ -50,6 +50,43 @@
       "debugInfo": "${workspaceFolder}/out/visual-debugger-demo.dbg",
       "sourceRoot": "${workspaceFolder}",
       "stopOnEntry": true
+    },
+    {
+      "type": "commodore-vice",
+      "request": "launch",
+      "name": "Ricochet!",
+      "preLaunchTask": "Commodore Commander: Build ricochet",
+      "program": "${workspaceFolder}/out/ricochet.prg",
+      "debugInfo": "${workspaceFolder}/out/ricochet.dbg",
+      "sourceRoot": "${workspaceFolder}/ricohet",
+      "stopOnEntry": false,
+      "machine": {
+        "profile": "c64",
+        "model": "c64",
+        "viceArgs": [
+          "-mouse",
+          "-controlport1device",
+          "2",
+          "-paddles1inputmouse",
+          "-autostartprgmode",
+          "1"
+        ]
+      }
+    },
+    {
+      "type": "commodore-vice",
+      "request": "launch",
+      "name": "Itema title screen in VICE",
+      "preLaunchTask": "Commodore Commander: Build koala",
+      "program": "${workspaceFolder}/out/koala.prg",
+      "debugInfo": "${workspaceFolder}/out/koala.dbg",
+      "sourceRoot": "${workspaceFolder}/ricohet",
+      "stopOnEntry": false,
+      "machine": {
+        "profile": "c64",
+        "model": "c64",
+        "viceArgs": ["-autostartprgmode", "1"]
+      }
     }
   ]
 }

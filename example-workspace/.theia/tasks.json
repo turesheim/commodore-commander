@@ -80,6 +80,29 @@
       "programName": "bouncing-balls",
       "entryFile": "kickassembler/bouncing-balls.asm",
       "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build ricochet",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "ricochet",
+      "entryFile": "ricohet/ricochet.asm",
+      "group": "build",
+      "generatedAssets": [
+        "ricohet/title.koa",
+        "ricohet/graphics"
+      ]
+    },
+    {
+      "label": "Commodore Commander: Build koala",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "koala",
+      "entryFile": "ricohet/koala.asm",
+      "group": "build",
+      "generatedAssets": [
+        "ricohet/title.koa"
+      ]
     }
   ]
 }

@@ -140,6 +140,14 @@ export class KickAssemblerBuilderContribution
 
   onStart(): void {
     this.buildService.setClient(this);
+    // Navigator command visibility is synchronous, even before an editor opens.
+    this.toDispose.push(this.workspaceService.onWorkspaceChanged(roots => {
+      this.buildConfigurationsByWorkspace.clear();
+      for (const root of roots) this.refreshPrograms(root.resource);
+    }));
+    void this.workspaceService.roots.then(roots => {
+      for (const root of roots) this.refreshPrograms(root.resource);
+    });
     this.toDispose.push(
       this.fileService.onDidFilesChange((event) => this.handleFilesChanged(event))
     );
@@ -300,8 +308,26 @@ export class KickAssemblerBuilderContribution
     );
   }
 
+  isProgramEntry(resource: URI): boolean {
+    const root = this.workspaceService.getWorkspaceRootUri(resource);
+    const configuration = root && this.buildConfigurationsByWorkspace.get(root.toString());
+    return configuration?.programs.some(program => new URI(program.entryUri).isEqual(resource)) ?? false;
+  }
+
+  private refreshPrograms(root: URI): void {
+    if (root.scheme !== 'file') return;
+    void this.getBuildConfiguration(root).catch(() => {
+      // Invalid tasks are reported by the builder. Don't offer stale launch targets.
+      this.buildConfigurationsByWorkspace.delete(root.toString());
+    });
+  }
+
   protected handleFilesChanged(event: FileChangesEvent): void {
     for (const change of event.changes) {
+      if (change.resource.path.base === 'tasks.json') {
+        const root = this.workspaceService.getWorkspaceRootUri(change.resource);
+        if (root) this.refreshPrograms(root);
+      }
       if (!this.shouldTriggerAutoBuild(change.resource)) {
         continue;
       }
