@@ -1,3 +1,7 @@
+import { checkD64, mountPath, parseDrives, type UltimateDrive } from './drives';
+export * from './drives';
+export * from './storage';
+
 export interface UltimateInfo {
   api: string;
   product?: string;
@@ -47,6 +51,36 @@ export class UltimateClient {
       product: typeof product === 'string' ? product : undefined,
       firmware: typeof firmware_version === 'string' ? firmware_version : undefined
     };
+  }
+
+  async drives(): Promise<UltimateDrive[]> {
+    return parseDrives((await this.request('drives')).drives);
+  }
+
+  private async verifyDrive(expected: UltimateDrive): Promise<void> {
+    const drive = (await this.drives()).find(d => d.id === expected.id);
+    if (!drive?.enabled) throw new Error('Drive unavailable. Enable it on the Ultimate and refresh.');
+    if (drive.image !== expected.image || drive.folder !== expected.folder) {
+      throw new Error('Mounted media changed. Refresh and check the current image before continuing.');
+    }
+  }
+
+  async mountLocal(drive: UltimateDrive, bytes: Uint8Array, name: string): Promise<void> {
+    checkD64(name, bytes.length);
+    await this.verifyDrive(drive);
+    await this.upload(mountPath(drive.id), bytes, name);
+  }
+
+  async mountRemote(drive: UltimateDrive, image: string): Promise<void> {
+    const path = mountPath(drive.id, image);
+    await this.verifyDrive(drive);
+    await this.request(path, undefined, 'PUT');
+  }
+
+  async eject(drive: UltimateDrive): Promise<void> {
+    await this.verifyDrive(drive);
+    if (!drive.image) throw new Error('The drive is empty.');
+    await this.request(`drives/${drive.id}:remove`, undefined, 'PUT');
   }
 
   async machine(command: MachineCommand): Promise<void> {
