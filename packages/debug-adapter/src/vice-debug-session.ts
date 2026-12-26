@@ -251,6 +251,7 @@ export class ViceDebugSession {
   private lastHitShouldResume = false;
   private lastHitShouldLog = false;
   private terminated = false;
+  private stoppingVice = false;
   private clientSupportsMemoryEvent = false;
   private clientSupportsInvalidatedEvent = false;
   private readonly viceEmbedStdoutDecoder = new ViceEmbeddedStdoutDecoder({
@@ -550,6 +551,7 @@ export class ViceDebugSession {
       await this.cleanupViceMonitorCommandDirectory();
       throw error;
     }
+    this.stoppingVice = false;
     this.child = launch.child;
     this.viceCommandInput = launch.commandInput;
     this.child.stdout?.on('data', (chunk) => this.handleViceStdout(chunk));
@@ -562,8 +564,8 @@ export class ViceDebugSession {
       if (this.isViceEmbedActive()) {
         this.sendViceEmbedEvent({
           type: 'status',
-          state: exitCode === 0 ? 'stopped' : 'error',
-          message: formatViceProcessCloseMessage(exitCode, signal),
+          state: this.stoppingVice || exitCode === 0 ? 'stopped' : 'error',
+          message: this.stoppingVice ? 'Emulator stopped.' : formatViceProcessCloseMessage(exitCode, signal),
           exitCode,
           signal
         });
@@ -1569,6 +1571,7 @@ export class ViceDebugSession {
     this.viceCommandInput = undefined;
 
     if (terminateDebuggee && child) {
+      this.stoppingVice = true;
       // Avoid VICE's graceful shutdown paths here; macOS x64sc can crash during exit cleanup.
       const terminated = await terminateViceProcess(child, {
         signal: 'SIGKILL'
