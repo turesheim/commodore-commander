@@ -6,7 +6,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { inject, injectable } from '@theia/core/shared/inversify';
-import type { BackendApplicationContribution } from '@theia/core/lib/node/backend-application';
 import type { Disposable } from '@theia/core/lib/common/disposable';
 import { ILogger } from '@theia/core/lib/common/logger';
 import {
@@ -154,13 +153,14 @@ interface ExportProtocolResult {
 
 @injectable()
 export class SidScoreRuntimeServiceImpl
-  implements SidScoreRuntimeService, BackendApplicationContribution {
+  implements SidScoreRuntimeService {
   @inject(ILogger)
   protected readonly logger!: ILogger;
 
   @inject(PreferenceService)
   protected readonly preferenceService!: PreferenceService;
 
+  private disposed = false;
   protected liveEffects = false;
   protected client: SidScoreRuntimeClient | undefined;
   protected serverProcess: ReturnType<typeof spawn> | undefined;
@@ -184,6 +184,11 @@ export class SidScoreRuntimeServiceImpl
   protected pendingPlaybackRequestId: number | undefined;
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.helloAckReject?.(new Error('SIDScore player connection closed.'));
+    this.helloAckReject = undefined;
+    this.helloAckResolve = undefined;
     this.clearPendingTelemetry();
     this.rejectPendingExportRequests(
       new Error('SIDScore player server was disposed.')
@@ -194,11 +199,7 @@ export class SidScoreRuntimeServiceImpl
     this.client = undefined;
   }
 
-  onStop(): void {
-    this.dispose();
-  }
-
-  setClient(client: SidScoreRuntimeClient | undefined): void {
+  setClient(client: SidScoreRuntimeClient | undefined, onDisconnect?: () => void): void {
     this.clientConnectionCloseListener?.dispose();
     this.clientConnectionCloseListener = undefined;
     this.client = client;
@@ -206,7 +207,8 @@ export class SidScoreRuntimeServiceImpl
       client,
       (closedClient) => {
         if (this.client === closedClient) {
-          this.handleClientDisconnected();
+          this.dispose();
+          onDisconnect?.();
         }
       }
     );
@@ -483,7 +485,12 @@ export class SidScoreRuntimeServiceImpl
     }
   }
 
+  private assertActive(): void {
+    if (this.disposed) throw new Error('SIDScore player connection closed.');
+  }
+
   protected async ensureConnected(javaCommand?: string): Promise<void> {
+    this.assertActive();
     if (this.socket && !this.socket.destroyed) {
       return;
     }
@@ -547,6 +554,8 @@ export class SidScoreRuntimeServiceImpl
       })}\n`
     );
 
+    // A window may close while Java and the bundled jars are being checked.
+    this.assertActive();
     const child = spawn(command, args, {
       cwd: this.serverCwd,
       stdio: ['pipe', 'pipe', 'pipe']
@@ -621,6 +630,7 @@ export class SidScoreRuntimeServiceImpl
       });
     });
 
+    this.assertActive();
     this.readyServer = readyEvent;
     await this.connectToReadyServer(readyEvent);
   }
@@ -685,7 +695,10 @@ export class SidScoreRuntimeServiceImpl
         host: '127.0.0.1',
         port: readyEvent.port
       });
+      const closed = () => reject(new Error('SIDScore player connection closed.'));
+      socket.once('close', closed);
       socket.once('connect', () => {
+        socket.off('close', closed);
         resolve();
       });
       socket.once('error', (error) => {
@@ -1030,13 +1043,6 @@ export class SidScoreRuntimeServiceImpl
     this.pendingVoiceState = undefined;
     this.pendingScopeBuckets = undefined;
     this.pendingScopeSamples = undefined;
-  }
-
-  protected handleClientDisconnected(): void {
-    this.clientConnectionCloseListener?.dispose();
-    this.clientConnectionCloseListener = undefined;
-    this.client = undefined;
-    this.clearPendingTelemetry();
   }
 
   protected sendFrame(
