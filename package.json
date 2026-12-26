@@ -3,6 +3,7 @@
   "name": "commodore-commander-theia-workspace",
   "version": "0.1.0",
   "scripts": {
+    "ricochet:c64u": "node tools/run-ricochet-c64u.mjs",
     "theia:build": "npm run build --workspace @commodore-commander/language-support && npm run build --workspace @commodore-commander/debug-adapter && npm run build --workspace @commodore-commander/theia-extension && npm run bundle --workspace @commodore-commander/electron-app",
     "theia:build:electron": "npm run theia:build",
     "theia:start": "npm run start --workspace @commodore-commander/electron-app",
