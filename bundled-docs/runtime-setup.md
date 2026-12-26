@@ -192,3 +192,32 @@ If a transfer fails, check the FTP service, password, free space and write
 protection. Refresh the folder before retrying. A lost connection can leave
 a temporary `.part` file or a `.bak` copy of the original. Check the final
 file and keep the backup until you have verified the replacement.
+
+### Inspect C64 Ultimate memory
+
+Open **Run → C64 Ultimate → Show Devices** and expand **Memory** under
+the machine you want to inspect. Enter a hexadecimal address such as
+`$0400` or `0x0400`, or a decimal address such as `1024`. Choose 1–4096
+bytes without crossing `$FFFF`, then click **Read memory**.
+
+To use an assembly label, choose **Choose build (.dbg)…** and select
+the KickAssembler debug dump that matches the program on the machine.
+The default location is `out/<program>.dbg`. Enable `debugDump` and rebuild
+if the file is missing. Enter the label exactly as written, including case.
+The view shows the resolved range, selected dump and label source when
+available. If several labels match, use the address for the intended segment.
+Commander cannot verify which build is running on the hardware.
+
+**Refresh memory** reads the selected range again and highlights changes
+since the previous successful read. Hover over a highlighted byte to see
+its address and both values. Changing the input, selecting another build
+or moving the label to a different address starts a new comparison.
+A failed or incomplete read clears the hex display.
+
+Reads use the [Ultimate REST API](https://1541u-documentation.readthedocs.io/en/master/api/api_calls.html)
+and the current cartridge bus mapping. ROM, I/O and cartridge banking can
+change what appears at an address. Reading I/O registers may have side
+effects. Commander sends no pause, resume or write commands from this
+view. A running program can change memory between bytes, so a multi-byte
+value may be captured mid-update. Use **Pause** explicitly if needed and
+remember that timers can still run.
