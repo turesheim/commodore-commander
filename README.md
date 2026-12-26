@@ -75,9 +75,11 @@ the exported result compatible with PSID players such as VICE and VSID.
 
 Open a score and choose **Soundboard** in the SIDScore panel. Play a tune
 and trigger named effects with the pads or keys 1–9 while the panel has focus.
-Choose **SFX only** to audition effects without music. Try tune 5 in
-[Ricochet](example-workspace/music/games/Ricochet.sidscore) to hear how
-effects share three voices with a looping tune.
+Choose **SFX only** to audition effects without music. To hear how effects share
+the three SID voices, trigger a pad while a looping tune plays.
+
+To audition a score on hardware, choose **Export and Run on C64 Ultimate…**
+from the export menu. See [hardware playback](bundled-docs/introduction_to_sidscore.md#hardware-playback).
 
 ### SIDScore voice visualiser
 

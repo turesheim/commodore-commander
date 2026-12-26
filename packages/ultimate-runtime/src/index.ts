@@ -14,6 +14,20 @@ export function deviceHost(input: string): string {
   throw new Error('Enter a hostname or IP address with an optional port, without a URL or path.');
 }
 
+export function sidSongs(bytes: Uint8Array): { count: number; start: number } {
+  const header = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (header.length < 118 || !['PSID', 'RSID'].includes(header.toString('latin1', 0, 4))) {
+    throw new Error('Expected a PSID or RSID file.');
+  }
+  const offset = header.readUInt16BE(6);
+  const count = header.readUInt16BE(14);
+  const start = header.readUInt16BE(16);
+  if (offset < 118 || offset >= bytes.length || count < 1 || count > 256 || start < 1 || start > count) {
+    throw new Error('Invalid SID data offset or song selection.');
+  }
+  return { count, start };
+}
+
 export class UltimateClient {
   private readonly host: string;
 
@@ -36,9 +50,21 @@ export class UltimateClient {
     if (bytes.length <= 2 || bytes.length > 65538 || !/\.prg$/i.test(filename)) {
       throw new Error('Expected a PRG with a load address and 1 to 65536 bytes of program data.');
     }
+    await this.upload('runners:run_prg', bytes, filename);
+  }
+
+  async playSid(bytes: Uint8Array, filename: string, song?: number): Promise<void> {
+    const { count } = sidSongs(bytes);
+    if (song !== undefined && (!Number.isInteger(song) || song < 1 || song > count)) {
+      throw new Error('Select a song from 1 to ' + count + '.');
+    }
+    await this.upload('runners:sidplay' + (song === undefined ? '' : '?songnr=' + song), bytes, filename);
+  }
+
+  private async upload(path: string, bytes: Uint8Array, filename: string): Promise<void> {
     const body = new FormData();
     body.append('file', new Blob([Uint8Array.from(bytes)], { type: 'application/octet-stream' }), filename);
-    await this.request('runners:run_prg', body);
+    await this.request(path, body);
   }
 
   private async request(path: string, body?: FormData): Promise<Record<string, unknown>> {

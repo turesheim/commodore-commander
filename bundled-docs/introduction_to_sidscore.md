@@ -85,20 +85,20 @@ in the Command Palette.
 
 - **ASM** and **PRG** export the complete score, including declared subtunes.
 - **ASM Include** writes a relocatable KickAssembler module such as
-  `Ricochet.module.asm`. Import it at a free address using
-  `#import "Ricochet.module.asm"`. Load A with the one-based tune number
+  `Music.module.asm`. Import it at a free address using
+  `#import "Music.module.asm"`. Load A with the one-based tune number
   and call `jsr Score.init`. Call `jsr Score.play` once per video frame from
   your own IRQ. Reserve zero-page `$fb–$fc` during calls. Trigger an effect
-  with a call such as `jsr Score.tune6.effect_Launch`. For Ricochet's power-ups,
-  use `jsr Score.tune11.effect_Magnet` or `jsr Score.tune12.effect_ExtraBall`.
+  using its tune number and name. For example, an effect called `Chime`
+  in tune 2 has the entry point `jsr Score.tune2.effect_Chime`.
 - **SID (PSID)** exports all tunes and starts on the selected subtune.
 - **WAV** exports the subtune selected in the SIDScore panel
   or the score’s default subtune if the panel is showing another file.
 
 Export uses the current editor text, including unsaved edits. It writes beside
 the source file using the same base name, replacing any existing output of
-that format. For example, exporting `Ricochet.sidscore` as WAV writes
-`Ricochet.wav`.
+that format. For example, exporting `Music.sidscore` as WAV writes
+`Music.wav`.
 
 ## Marking a passage on the C64
 
@@ -106,27 +106,39 @@ Run the exported PRG and press **Space** when you hear something you want
 to report. Playback continues. The newest mark appears at the top left of
 the list. Press **DEL** to clear the list.
 
-In Ricochet's exported PRG, keys **1–5** select music and **6–C** preview
-effects. Press **A** for Extra Life, **B** for Magnet or **C** for Extra Ball.
+Report the tune key and time together. For example, `TUNE 2  00:36.12`
+means 36.12 seconds into tune 2. The clock restarts on each loop.
+Photograph the list before resetting the machine.
 
-Report the tune key and time together. For example, `TUNE 5  00:36.12`
-means 36.12 seconds into Ricochet's in-game tune. Its clock starts over
-on each loop. The Ricochet player keeps the ten most recent marks across
-tune changes. Photograph the list before resetting the machine.
+## Hardware playback
+
+[Configure a C64 Ultimate](runtime-setup.md#c64-ultimate) on a trusted LAN.
+Save the current program on the C64 before confirming a hardware launch.
+
+- For a score, select a starting tune and choose **Export and Run on C64 Ultimate…**
+  in the editor export menu or the Explorer context menu. Confirm the
+  destination. The export replaces the adjacent PRG, includes unsaved editor
+  changes and keeps the other tunes available. A failed export stops the upload.
+- For a local `.sid` file, right-click it in Explorer and select **Play on
+  C64 Ultimate…**. For a multi-song file, keep the default song or choose
+  a song number. Confirm to interrupt the running program.
+
+To check hardware playback, export a score with two tunes. Start on tune 2,
+switch to tune 1 on the device and press Space to check the timing marker.
+Try the same file as a SID export to check the default and explicit song choices.
 
 ## Testing sound effects over music
 
 Open a `.sidscore` file and select **Soundboard** in the SIDScore panel.
 You can also run **Open SIDScore Soundboard** from the command palette.
 
-In `Ricochet.sidscore`, choose **5 · Ricochet - Bank Shot** and click **Play tune**.
-The tune loops as written in the score. Click **Magnet** and **ExtraBall**
-to hear each effect independently. The voice indicators show which SID voices
+Choose a tune and click **Play tune**. Trigger individual effect pads
+to hear them over the music. The voice indicators show which SID voices
 the effects temporarily control. Use **Stop all SFX** to release them while
 the music continues, or choose **SFX only** to audition effects in silence.
 
-An **ANY** pad first uses a voice the tune leaves unused. Bank Shot uses voices
-1 and 2, so the first effect takes voice 3. A simultaneous second effect can
+An **ANY** pad first uses a voice the tune leaves unused. If music uses only
+voices 1 and 2, the first effect takes voice 3. A simultaneous second effect can
 borrow a music voice until it finishes. Numbered targets stay on their assigned
 voices. While a pad is active, its label shows the actual voice.
 

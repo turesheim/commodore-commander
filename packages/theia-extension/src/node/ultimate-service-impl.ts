@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deviceHost, UltimateClient } from '@commodore-commander/ultimate-runtime';
+import { deviceHost, sidSongs, UltimateClient } from '@commodore-commander/ultimate-runtime';
 import { KeyStoreService } from '@theia/core/lib/common/key-store';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import type { UltimateService } from '../common/ultimate-service';
@@ -31,12 +31,27 @@ export class UltimateServiceImpl implements UltimateService {
     return (await this.#client(host)).info();
   }
 
-  async runPrg(host: string, resourceUri: string): Promise<void> {
-    const path = fileURLToPath(resourceUri);
-    if (extname(path).toLowerCase() !== '.prg') throw new Error('Select a local PRG file.');
-    const file = await stat(path);
-    if (!file.isFile() || file.size > 65538) throw new Error('Invalid PRG file or size.');
-    const bytes = await readFile(path);
-    await (await this.#client(host)).runPrg(bytes, basename(path));
+  async sidSongs(resourceUri: string) {
+    return sidSongs((await localFile(resourceUri, '.sid')).bytes);
   }
+
+  async playSid(host: string, resourceUri: string, song?: number): Promise<void> {
+    const { bytes, filename } = await localFile(resourceUri, '.sid');
+    await (await this.#client(host)).playSid(bytes, filename, song);
+  }
+
+  async runPrg(host: string, resourceUri: string): Promise<void> {
+    const { bytes, filename } = await localFile(resourceUri, '.prg');
+    await (await this.#client(host)).runPrg(bytes, filename);
+  }
+}
+
+async function localFile(resourceUri: string, extension: '.sid' | '.prg') {
+  const path = fileURLToPath(resourceUri);
+  const kind = extension.slice(1).toUpperCase();
+  if (extname(path).toLowerCase() !== extension) throw new Error(`Select a local ${kind} file.`);
+  const file = await stat(path);
+  const maxSize = extension === '.sid' ? 65538 + 124 : 65538;
+  if (!file.isFile() || file.size > maxSize) throw new Error(`Invalid ${kind} file or size.`);
+  return { bytes: await readFile(path), filename: basename(path) };
 }
