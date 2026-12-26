@@ -144,3 +144,74 @@ the test device and the monitor reported 49–51 FPS with zero underruns.
 The receiver counted four dropped frames by the first status update and
 no further drops. Video starts before audio, so this includes startup.
 The stop button returned to idle. Neither test evaluated audible quality.
+
+## Monitor recovery and resource check
+
+On 2026-12-26, an isolated Electron 38.4.0 session on macOS 27.2.1
+(arm64, 10 logical CPUs) monitored a running demo on firmware 1.2.1,
+core 1.50, over IPv4 unicast on en7. The display ran at approximately
+50 FPS. The test left the running program intact. Electron output was
+muted at process level while Web Audio rendered the stereo stream.
+
+- Sample Electron's `app.getAppMetrics()` once per second. Sum
+  `cpu.percentCPUUsage` and `memory.workingSetSize` across the processes
+  returned at each sample. The three idle readings had medians of 0.04%
+  and 790 MiB. During the first 17 seconds of monitoring the medians were
+  2.24% and 893 MiB, peaking at 3.93% and 895 MiB. These are application
+  measurements including shared pages, not incremental decoder costs.
+- Start monitoring for eight seconds, mute for three, then unmute for six.
+  The display reported 44–51 FPS, four initial drops and one underrun before
+  muting. Neither toggle added an underrun. Audible transitions remain
+  untested.
+- Switch to an emulated profile. Both local UDP ports could be rebound and
+  received zero packets over one second. Select the device again and click
+  **Start monitoring**. Polling the canvas for its first opaque pixel every
+  50 ms detected a drawn frame within 321 ms of the click. This includes
+  startup and polling time. The next four samples showed zero underruns.
+- Quit with monitoring active. A separate two-second passive probe could
+  bind both ports and received zero packets. This verifies the observed
+  shutdown path without forcing a crash or disconnecting a cable.
+
+After building the extension, run
+`node --test packages/theia-extension/lib/test/ultimate-service.test.js`.
+The loopback test interrupts a partial frame for 100 ms, checks the next
+complete frame and audio, then withholds traffic until both streams stop.
+Explicit restart must produce fresh data without stale counters. This
+exercise requires free UDP ports 11000 and 11001 on loopback.
+
+## Measuring physical presentation timing
+
+Reserve the hardware before running this test. **The PRG replaces the
+running program and produces repeating flashes and clicks.** Start at
+low volume. Assemble from the repository root with
+`java -jar resources/KickAss.jar tools/ultimate/av-pulse.asm -odir /tmp`
+on macOS or Linux. Open the resulting `av-pulse.prg` in Commander and
+choose **Run on C64 Ultimate** only when a reset is safe.
+
+The PAL fixture draws a bright horizontal band and gates a short SID
+noise burst every 50 frames. Space on the C64 or 720 pulses triggers a
+restart. A PAL VICE register trace showed the writes to $D020 and $D404
+six CPU cycles apart on raster line 128 for three successive events.
+The hardware run and physical measurements are still pending.
+
+1. Start the monitor and capture both displays and both audio outputs
+   against one clock. For example, use light sensors on the same part of
+   each band and record their outputs alongside the two audio feeds on
+   one recorder. Record the sample rate, device models, routing and onset
+   thresholds. Keep the monitor unmuted.
+2. Match the same pulse across all four channels. Use milliseconds from
+   a single recording origin. Omit an entire row for a missed detection
+   and report the count. Never shift later events to fill a gap.
+3. Save a CSV with this exact header and one numeric row per matched pulse.
+
+   ```csv
+   directVideoMs,directAudioMs,monitorVideoMs,monitorAudioMs
+   ```
+
+4. Run `node tools/ultimate/av-timing.mjs events.csv`. The report requires
+   at least 30 pairs in each of the first and eleventh minutes, measured
+   from the first direct video event. Keep the original clock across both
+   windows. The tool reports median and signed largest absolute values.
+   Positive A/V offset means audio follows video. Added skew subtracts
+   the direct output's offset. Drift is the later median minus the first.
+   Run `node --test tools/ultimate/*.test.mjs` to check the calculations.
