@@ -26,7 +26,18 @@ export class Presentation {
   frames = 0;
   underruns = 0;
 
-  constructor(private canvas: CanvasRenderingContext2D, private audio: AudioContext) {}
+  private readonly output: GainNode;
+
+  constructor(private canvas: CanvasRenderingContext2D, private audio: AudioContext, muted = false) {
+    this.output = audio.createGain();
+    this.output.gain.value = muted ? 0 : 1;
+    this.output.connect(audio.destination);
+  }
+
+  setMuted(muted: boolean): void {
+    // Fade queued and future samples together without interrupting the video clock.
+    this.output.gain.setTargetAtTime(muted ? 0 : 1, this.audio.currentTime, 0.005);
+  }
 
   enqueue({ pixels, audio }: MonitorFrame): void {
     const now = this.audio.currentTime;
@@ -44,7 +55,7 @@ export class Presentation {
       }
       const source = this.audio.createBufferSource();
       source.buffer = buffer;
-      source.connect(this.audio.destination);
+      source.connect(this.output);
       source.start(this.next);
       this.next += buffer.duration;
     }
@@ -86,6 +97,7 @@ export function UltimateMonitorView({ service, host, warn }: Props): React.React
   const canvas = React.useRef<HTMLCanvasElement>(null);
   const current = React.useRef<{ presentation: Presentation; token?: string }>();
   const [state, setState] = React.useState<'idle' | 'starting' | 'live' | 'stopping'>('idle');
+  const [muted, setMuted] = React.useState(false);
   const [status, setStatus] = React.useState('');
 
   function release(): void {
@@ -115,7 +127,7 @@ export function UltimateMonitorView({ service, host, warn }: Props): React.React
     setState('starting');
     try {
       const audio = new AudioContext({ latencyHint: 'interactive' });
-      const presentation = new Presentation(context, audio);
+      const presentation = new Presentation(context, audio, muted);
       const session = current.current = { presentation, token: undefined as string | undefined };
       await audio.resume();
       if (current.current !== session) return;
@@ -146,17 +158,29 @@ export function UltimateMonitorView({ service, host, warn }: Props): React.React
   }
 
   return <>
-    <div style={{ padding: 10 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px' }}>
       <button className="theia-button" disabled={state === 'starting' || state === 'stopping'}
         onClick={state === 'idle' ? start : release}>
         {{ idle: 'Start monitoring', starting: 'Connecting…', live: 'Stop monitoring', stopping: 'Stopping…' }[state]}
       </button>
-      <span role="status">{status}</span>
+      <button className="theia-button secondary" aria-label="Mute monitor audio" aria-pressed={muted}
+        title={muted ? 'Unmute monitor audio' : 'Mute monitor audio'}
+        onClick={() => {
+          current.current?.presentation.setMuted(!muted);
+          setMuted(!muted);
+        }}>
+        <span aria-hidden="true" className={muted ? 'codicon codicon-mute' : 'codicon codicon-unmute'} />
+        {muted ? ' Unmute' : ' Mute'}
+      </button>
+    </div>
+    <div style={{ paddingInline: 10 }}>
       {state === 'idle' && <p>Monitor {host} on a trusted LAN. Starting video disables debug streaming
         and can redirect another receiver. Use a free device.</p>}
     </div>
     <canvas width={384} height={272} ref={canvas} aria-label="C64 Ultimate video"
       style={{ display: state === 'live' ? 'block' : 'none', width: '100%', flex: 1, minHeight: 0,
-        objectFit: 'contain', imageRendering: 'pixelated', background: 'black' }} />
+        objectFit: 'contain', objectPosition: 'center top', imageRendering: 'pixelated' }} />
+    <div role="status" style={{ paddingInline: 10, lineHeight: '20px', fontSize: 12,
+      color: 'var(--theia-descriptionForeground)' }}>{status}</div>
   </>;
 }
