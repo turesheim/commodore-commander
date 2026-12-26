@@ -1,9 +1,9 @@
 # C64 Ultimate streaming investigation
 
 [Issue #139](https://github.com/turesheim/commodore-commander/issues/139)
-remains open. A passive receiver can recognize the documented formats.
-Defer a product monitor until a real device test establishes latency, audio
-quality and firmware compatibility.
+remains open. Hardware testing confirmed simultaneous PAL video and audio reception.
+A receiver prototype is feasible on the tested firmware. Defer audio quality
+and synchronization claims until presentation timing has been measured.
 
 ## Documented behavior
 
@@ -60,6 +60,39 @@ in each stream. It used about 1.4% of one CPU core and 17.5 MB resident
 memory over that interval, including idle time. These values exclude
 decoding and presentation.
 
+## C64 Ultimate hardware results
+
+Tested on 2026-12-26 with firmware 1.2.1, core 1.50 and FPGA 126. The
+receiver bound both UDP sockets before starting video and then audio via
+REST. It counted packets for 15 seconds after both starts succeeded,
+ending measurement before stopping audio and then video. Video started
+about 100 ms earlier, so the two packet counts cover slightly different
+intervals. A one-second check after a 300 ms drain saw no further packets.
+
+| Measurement | PAL video | Stereo audio |
+| --- | ---: | ---: |
+| Media datagrams | 51,467 | 3,749 |
+| Sequence gaps, late or invalid packets | 0 | 0 |
+| Start request to first media packet | 121.7 ms | 111.2 ms |
+| Largest inter-packet interval | 3.11 ms | 4.20 ms |
+| First complete frame or audio packet after simulated loss | 26.2 ms | 0.94 ms |
+
+The receiver counted 756 complete 384 × 272 frames and no incomplete
+frames before the final partial boundary. It used 3.76% of one CPU core
+and 41.6 MB resident memory, including the HTTP client and a second
+packet counter. No payloads were recorded or rendered.
+
+To simulate loss, the second counter skipped arrivals from 5,000 to 5,100 ms
+after each stream start request. It detected gaps of 341 video and 25 audio
+packets. Recovery above is measured from the end of that interval. This
+tests packet handling without disconnecting the actual network.
+
+Firmware 1.2.1 sent a two-byte zero marker before each stream. A separate
+run showed repeated sequence-zero, frame-zero, line-zero headers during
+video shutdown. The probe counts these separately. Without that distinction,
+stopping after a high sequence number could incorrectly report thousands
+of lost packets. Restart the probe when starting a new session.
+
 ## Remaining hardware experiment
 
 Arrival times lack a shared presentation clock. First arrival includes
@@ -70,8 +103,8 @@ onsets for at least 30 events at startup and again after ten minutes.
 Report median and worst-case lag, audio relative to video, drift, CPU and
 memory. Repeat during a brief receiver interruption and record time to the
 first complete frame and clean audio. Verify stop behavior and resource
-release on close, quit and network loss. No hardware measurements have
-been made yet.
+release on close, quit and network loss. End-to-end latency, audible recovery, A/V synchronization, NTSC behavior
+and physical disconnect recovery remain unmeasured.
 
 ## Integration recommendation
 

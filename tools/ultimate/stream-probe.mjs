@@ -8,11 +8,17 @@ import { pathToFileURL } from 'node:url';
 export function meter(kind, start) {
   let lastSequence, lastArrival, firstArrival, lastFrame;
   let packets = 0, missing = 0, late = 0, invalid = 0, maxGapMs = 0;
+  let startupMarkers = 0, zeroHeaders = 0;
   let frames = 0, incomplete = 0, height;
   const lines = new Set();
   return {
     receive(packet, now) {
       const video = kind === 'video';
+      // C64U firmware 1.2.1 sends a two-byte zero before the first media packet.
+      if (!packets && packet.length === 2 && packet.readUInt16LE(0) === 0) {
+        startupMarkers++;
+        return;
+      }
       if (packet.length !== (video ? 780 : 770) || (video && (
         packet.readUInt16LE(6) !== 384 || packet[8] !== 4 || packet[9] !== 4 ||
         packet.readUInt16LE(10) !== 0 || (packet.readUInt16LE(4) & 0x7fff) > 268 ||
@@ -21,6 +27,13 @@ export function meter(kind, start) {
         return;
       }
       const sequence = packet.readUInt16LE(0);
+      // At shutdown the C64U can repeat the initial video header. A jump
+      // from a high sequence number to zero otherwise resembles a huge gap.
+      if (video && sequence === 0 && packet.readUInt32LE(2) === 0 &&
+          lastFrame > 0 && lastFrame !== 0xffff) {
+        zeroHeaders++;
+        return;
+      }
       if (lastSequence !== undefined) {
         const delta = (sequence - lastSequence) & 0xffff;
         if (delta === 0 || delta >= 0x8000) {
@@ -54,9 +67,9 @@ export function meter(kind, start) {
       }
     },
     report() {
-      const result = { packets, missing, late, invalid, maxGapMs,
+      const result = { packets, missing, late, invalid, startupMarkers, maxGapMs,
         firstArrivalMs: firstArrival === undefined ? null : firstArrival - start };
-      return kind === 'video' ? { ...result, frames, incomplete, height } : result;
+      return kind === 'video' ? { ...result, frames, incomplete, height, zeroHeaders } : result;
     }
   };
 }

@@ -10,7 +10,7 @@ test('audio sequence wraps and late packets do not conceal gaps', () => {
     audio.receive(packet, ms);
   }
   audio.receive(Buffer.alloc(1), 120);
-  assert.deepEqual(audio.report(), { packets: 4, missing: 1, late: 2, invalid: 1, maxGapMs: 8, firstArrivalMs: 2 });
+  assert.deepEqual(audio.report(), { packets: 4, missing: 1, late: 2, invalid: 1, startupMarkers: 0, maxGapMs: 8, firstArrivalMs: 2 });
 });
 
 for (const height of [240, 272]) {
@@ -36,3 +36,23 @@ for (const height of [240, 272]) {
     assert.equal(result.missing, 2);
   });
 }
+
+test('C64U startup markers and repeated initial video headers do not inflate loss', () => {
+  const video = meter('video', 0);
+  video.receive(Buffer.alloc(2), 8);
+  const packet = Buffer.alloc(780);
+  packet.writeUInt16LE(384, 6);
+  packet[8] = packet[9] = 4;
+  packet.writeUInt16LE(51529);
+  packet.writeUInt16LE(757, 2);
+  video.receive(packet, 120);
+  packet.fill(0, 0, 6);
+  video.receive(packet, 121);
+  video.receive(packet, 122);
+  const report = video.report();
+  assert.equal(report.missing, 0);
+  assert.equal(report.firstArrivalMs, 120);
+  assert.equal(report.startupMarkers, 1);
+  assert.equal(report.zeroHeaders, 2);
+  assert.equal(report.packets, 1);
+});
