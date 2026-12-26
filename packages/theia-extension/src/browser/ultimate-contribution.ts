@@ -1,4 +1,4 @@
-import { ConfirmDialog } from '@theia/core/lib/browser';
+import { ConfirmDialog, type FrontendApplicationContribution } from '@theia/core/lib/browser';
 import { Emitter, SelectionService, UriSelection, CommandContribution, CommandRegistry, MenuContribution, MenuModelRegistry, MessageService, QuickInputService } from '@theia/core/lib/common';
 import { PreferenceContribution, PreferenceScope, PreferenceService } from '@theia/core/lib/common/preferences';
 import URI from '@theia/core/lib/common/uri';
@@ -30,7 +30,7 @@ export const ultimatePreferences: PreferenceContribution = {
 };
 
 @injectable()
-export class UltimateContribution implements CommandContribution, MenuContribution {
+export class UltimateContribution implements CommandContribution, MenuContribution, FrontendApplicationContribution {
   @inject(PreferenceService) private readonly preferences!: PreferenceService;
   @inject(QuickInputService) private readonly input!: QuickInputService;
   @inject(MessageService) private readonly messages!: MessageService;
@@ -40,6 +40,45 @@ export class UltimateContribution implements CommandContribution, MenuContributi
   private readonly sessions = new Map<string, UltimateSession>();
   private readonly changes = new Emitter<void>();
   readonly onDidChange = this.changes.event;
+
+  private monitoring?: Promise<string>;
+  private stopping?: Promise<void>;
+
+  async startMonitor(host: string): Promise<string> {
+    if (this.stopping) await this.stopping;
+    if (this.monitoring) throw new Error('A hardware monitor is already active.');
+    this.monitoring = this.service.startMonitor(host);
+    try { return await this.monitoring; }
+    catch (error) { this.monitoring = undefined; throw error; }
+  }
+
+  readMonitor(token: string) {
+    return this.service.readMonitor(token);
+  }
+
+  async stopMonitor(token: string): Promise<void> {
+    if (this.stopping) return this.stopping;
+    if (token !== await this.monitoring) return;
+    this.monitoring = undefined;
+    this.stopping = this.service.stopMonitor(token).finally(() => { this.stopping = undefined; });
+    return this.stopping;
+  }
+
+  onWillStop() {
+    if (!this.monitoring && !this.stopping) return;
+    return {
+      reason: 'Stop C64 Ultimate monitoring',
+      action: async () => {
+        try {
+          if (this.monitoring) await this.stopMonitor(await this.monitoring);
+          await this.stopping;
+        } catch (error) {
+          void this.messages.warn(String(error));
+        }
+        return true;
+      }
+    };
+  }
 
   session(host: string): UltimateSession {
     let session = this.sessions.get(host);
@@ -74,12 +113,12 @@ export class UltimateContribution implements CommandContribution, MenuContributi
       execute: arg => this.runCartridge(cartridge(arg))
     });
     commands.registerCommand({ id: 'commodoreCommander.ultimate.add', category, label: 'Add Device' }, {
-      execute: () => this.perform(async () => { await this.configure(); })
+      execute: () => this.perform(async () => { await this.configureDevice(); })
     });
     commands.registerCommand({ id: 'commodoreCommander.ultimate.edit', category, label: 'Edit Device…' }, {
       execute: () => this.perform(async () => {
         const device = await this.pick(await this.profiles());
-        if (device) await this.configure(device);
+        if (device) await this.configureDevice(device);
       })
     });
     commands.registerCommand({ id: 'commodoreCommander.ultimate.remove', category, label: 'Remove Device…' }, {
@@ -162,7 +201,7 @@ export class UltimateContribution implements CommandContribution, MenuContributi
     return profiles;
   }
 
-  private async configure(existing?: UltimateProfile, requestedId?: string): Promise<UltimateProfile | undefined> {
+  private async configureDevice(existing?: UltimateProfile, requestedId?: string): Promise<UltimateProfile | undefined> {
     const profiles = await this.profiles();
     const dialog = new UltimateDeviceDialog(this.service, profiles, existing, requestedId);
     const device = await dialog.open();
@@ -175,7 +214,7 @@ export class UltimateContribution implements CommandContribution, MenuContributi
 
   private async choose(id?: string): Promise<UltimateProfile | undefined> {
     const profiles = await this.profiles();
-    return chooseDevice(profiles, id, requested => this.configure(undefined, requested), () => this.pick(profiles));
+    return chooseDevice(profiles, id, requested => this.configureDevice(undefined, requested), () => this.pick(profiles));
   }
 
   private async pick(profiles: UltimateProfile[]): Promise<UltimateProfile | undefined> {

@@ -31,6 +31,7 @@ import { RuntimeSetupServiceImpl } from './runtime-setup-service-impl';
 
 export default new ContainerModule((bind) => {
   bind(UltimateServiceImpl).toSelf().inSingletonScope();
+  bind(BackendApplicationContribution).toService(UltimateServiceImpl);
   bind(ConnectionHandler).toDynamicValue(context =>
     new RpcConnectionHandler(UltimateServicePath, () => context.container.get(UltimateServiceImpl))
   ).inSingletonScope();

@@ -1,4 +1,7 @@
 import type { CommodoreMachineLaunchConfiguration } from '@commodore-commander/language-support/runtime';
+import type { UltimateProfile } from '../common/ultimate-service';
+import { DEVICES, UltimateContribution } from './ultimate-contribution';
+import { UltimateMonitorView } from './ultimate-monitor';
 import * as React from 'react';
 
 import { codicon, ReactWidget } from '@theia/core/lib/browser';
@@ -124,6 +127,16 @@ const VICE_MENU_HINT_HEIGHT = 20;
 export class CommodoreMachineProfileWidget
   extends ReactWidget
   implements CommodoreViceEmbedClient {
+  @inject(UltimateContribution) private readonly ultimate!: UltimateContribution;
+  private devices: UltimateProfile[] = [];
+  private hardware?: string;
+
+  private async refreshDevices(): Promise<void> {
+    this.devices = await this.ultimate.profiles().catch(() => []);
+    if (!this.devices.some(device => device.id === this.hardware)) this.hardware = undefined;
+    this.update();
+  }
+
   @inject(CommodoreMachineProfileSelectionService)
   protected readonly machineProfileSelection!: CommodoreMachineProfileSelectionService;
 
@@ -182,6 +195,7 @@ export class CommodoreMachineProfileWidget
   @postConstruct()
   protected init(): void {
     this.id = COMMODORE_MACHINE_PROFILE_WIDGET_ID;
+    void this.refreshDevices();
     this.title.label = 'Emulator';
     this.title.caption = 'Commodore Emulator and VICE';
     this.title.iconClass = codicon('device-desktop');
@@ -218,6 +232,7 @@ export class CommodoreMachineProfileWidget
         window.removeEventListener('blur', this.handleWindowBlur);
       }),
       this.preferenceService.onPreferenceChanged((event) => {
+        if (event.preferenceName === DEVICES) void this.refreshDevices();
         if (event.preferenceName === COMMODORE_MACHINE_PROFILE_PREFERENCE) {
           this.handleMachinePreferenceChanged();
           return;
@@ -320,6 +335,7 @@ export class CommodoreMachineProfileWidget
     const profile = this.machineProfileSelection.getActiveMachineProfile();
     const screen = profile.screenLayouts[0];
     const isPowered = this.isPowered();
+    const device = this.devices.find(item => item.id === this.hardware);
     const machineSelectorDisabled = this.starting || this.hasEmbeddedViceDebugSession();
     const aspectRatio = this.frame
       ? `${this.frame.width} / ${this.frame.height}`
@@ -345,7 +361,7 @@ export class CommodoreMachineProfileWidget
                   ? 'Machine profile is locked while the emulator is starting or debugging.'
                   : 'Select active Commodore machine'
               }
-              value={profile.id}
+              value={device ? 'ultimate:' + device.id : profile.id}
             >
               {COMMODORE_MACHINE_PROFILES.map((machineProfile) => (
                 <option
@@ -355,9 +371,13 @@ export class CommodoreMachineProfileWidget
                   {machineProfile.displayName}
                 </option>
               ))}
+              {this.devices.length > 0 && <optgroup label="C64 Ultimate">
+                {this.devices.map(item => <option key={item.id} disabled={isPowered}
+                  value={'ultimate:' + item.id}>{item.name} · {item.host}</option>)}
+              </optgroup>}
             </select>
           </div>
-          <div style={styles.controls}>
+          {!device && <div style={styles.controls}>
             <div
               style={{
                 ...styles.frameRate,
@@ -411,10 +431,11 @@ export class CommodoreMachineProfileWidget
               <span className={codicon('debug-restart')} />
               RESET
             </button>
-          </div>
+          </div>}
         </div>
 
-        <div
+        {device ? <UltimateMonitorView key={device.host} host={device.host} service={this.ultimate}
+          warn={message => void this.messages.warn(message)} /> : <div
           className='cc-machine-vice-screen'
           ref={this.setScreenRef}
           style={styles.screen}
@@ -449,7 +470,7 @@ export class CommodoreMachineProfileWidget
           <div style={styles.menuHint}>
             {`Keyboard ${this.virtualKeyboardShortcutLabel()} · Menu ${this.viceMenuShortcutLabel()}`}
           </div>
-        </div>
+        </div>}
       </div>
     );
   }
@@ -627,6 +648,7 @@ export class CommodoreMachineProfileWidget
     basicSource?: string
   ): Promise<void> {
     this.loadingBasic = basicSource !== undefined;
+    this.hardware = undefined;
     this.acceptingFrames = true;
     this.starting = true;
     this.runtimeOwner = 'standalone';
@@ -940,8 +962,12 @@ export class CommodoreMachineProfileWidget
   protected readonly changeMachineProfile = async (
     event: React.ChangeEvent<HTMLSelectElement>
   ): Promise<void> => {
+    const value = event.currentTarget.value;
+    this.hardware = value.startsWith('ultimate:') ? value.slice(9) : undefined;
+    this.update();
+    if (this.hardware) return;
     await this.machineProfileSelection.setWorkspaceMachineProfile(
-      event.currentTarget.value as CommodoreMachineProfileId
+      value as CommodoreMachineProfileId
     );
   };
 
@@ -957,6 +983,7 @@ export class CommodoreMachineProfileWidget
     if (!this.isEmbeddedViceDebugSession(session)) {
       return;
     }
+    this.hardware = undefined;
     this.acceptingFrames = true;
     this.runtimeOwner = 'debug';
     this.activeDebugSessionId = session.id;
@@ -1028,6 +1055,7 @@ export class CommodoreMachineProfileWidget
       return;
     }
     if (event.state === 'starting') {
+      this.hardware = undefined;
       this.acceptingFrames = true;
     } else if (event.state === 'stopped') {
       this.acceptingFrames = false;

@@ -106,18 +106,39 @@ first complete frame and clean audio. Verify stop behavior and resource
 release on close, quit and network loss. End-to-end latency, audible recovery, A/V synchronization, NTSC behavior
 and physical disconnect recovery remain unmeasured.
 
-## Integration recommendation
+## Machine view prototype
 
-Keep UDP reception in the Node backend, separate from the VICE process,
-monitor and input handlers. Discard incomplete frames at a frame boundary.
-Convert indexed pixels to RGBA in a bounded buffer. Extract the latest-frame
-scheduling pattern in `vice-embed-frame-stream.ts` and reuse canvas scaling
-and painting from `vice-embedded-widget.tsx`. The existing VICE WebSocket
-header differs from the Ultimate datagram header. Audio needs its own
-bounded buffer, clock correction and underrun handling. Check for gaps
-before using the stream to judge SIDScore playback quality.
+1. Build with `npm run theia:build` and start with `npm run theia:start`.
+   Add a device under **Run → C64 Ultimate**. Reserve it for the test.
+2. Turn off the embedded emulator and select the device under **C64 Ultimate**
+   in the **Emulator** view's machine selector. This local selection leaves
+   the workspace machine profile unchanged.
+3. Choose **Start monitoring**. Check the picture, stereo output, displayed
+   FPS, dropped frames and audio underruns. Choose **Stop monitoring** before
+   handing the machine to another user. Changing the selection ends monitoring.
 
-A future active receiver should track stream ownership per device across
-windows, stop only the streams it started, and release the UDP sockets,
-animation callbacks and audio resources on view disposal and backend
-shutdown. Report uncertain stops and require explicit restart after loss.
+The existing machine view hosts the monitor. CSS contain scaling preserves
+the raster aspect ratio and the editor palette maps VIC indices to pixels.
+Hardware has no VICE power, debug or input handlers. The Node backend uses
+the route to the device to select an IPv4 receiver, binds both UDP sockets
+before starting streams and accepts packets only from the resolved address.
+One monitor can run per backend. A session token protects reads and stops.
+Independent applications cannot detect each other's stream ownership.
+
+The receiver serves packed frames and stereo samples over Theia's binary
+RPC transport. It drops incomplete or superseded frames, retains up to
+100 ms of PCM and inserts silence for missing audio packets. Web Audio
+starts with a 45 ms scheduling margin. Video uses the audio clock and an
+estimated raster midpoint. These are scheduling choices, not measurements
+of physical A/V synchronization. The backend requests shutdown after about
+three seconds without complete frames, audio or a reader. Normal application
+shutdown also requests a stop. Check the device directly after a crash,
+network loss or ambiguous start or stop response.
+
+A ten-second muted Chromium test with live PAL input drew 500 frames,
+received 2,502 stereo packets and reported no scheduling underruns. In a
+separate six-second run through the built Electron app, the selector listed
+the test device and the monitor reported 49–51 FPS with zero underruns.
+The receiver counted four dropped frames by the first status update and
+no further drops. Video starts before audio, so this includes startup.
+The stop button returned to idle. Neither test evaluated audible quality.
