@@ -218,7 +218,9 @@ function hasOptionWithValue(
 
 // VICE 3.10 only reads -config in the initial option scan. After an ordinary
 // option (even -mouse), it accepts the flag but silently ignores the file.
-export function withViceConfig(args: readonly string[], program?: string): string[] {
+export function withViceConfig(
+  args: readonly string[], program?: string, platform: NodeJS.Platform = process.platform
+): string[] {
   const early: string[] = [];
   const remaining: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -239,6 +241,14 @@ export function withViceConfig(args: readonly string[], program?: string): strin
     if (file) {
       early.push('-config', file);
     }
+  }
+  // Small CoreAudio fragments can block VICE after autostart on Bluetooth
+  // outputs. Size 3 requests 256 samples at 48 kHz. Respect custom audio
+  // options and configuration files, including auto-discovered vice.ini.
+  if (platform === 'darwin' && remaining.includes(VICE_EMBED_FLAG) &&
+      !early.some(arg => arg === '-config' || arg === '--config') &&
+      !remaining.some(arg => ['+sound', '-sounddev', '-soundfragsize'].includes(arg))) {
+    remaining.push('-soundfragsize', '3');
   }
   return [...early, ...remaining];
 }

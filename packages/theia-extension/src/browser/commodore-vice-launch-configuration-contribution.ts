@@ -1,3 +1,8 @@
+import { PreferenceService } from '@theia/core/lib/common/preferences';
+import {
+  COMMODORE_COMMANDER_VICE_LAUNCH_MODE_PREFERENCE,
+  normalizeViceLaunchMode
+} from '../common/commodore-commander-tool-preferences';
 import { TaskService } from '@theia/task/lib/browser/task-service';
 import { NavigatorContextMenu } from '@theia/navigator/lib/browser/navigator-contribution';
 import { UltimateContribution } from './ultimate-contribution';
@@ -45,6 +50,8 @@ const DEFAULT_TASKS_VERSION = '2.0.0';
 export class CommodoreViceLaunchConfigurationContribution
   implements CommandContribution, MenuContribution
 {
+  private launchingEmbedded = false;
+  @inject(PreferenceService) protected readonly preferences!: PreferenceService;
   @inject(KickAssemblerBuilderContribution) protected readonly builder!: KickAssemblerBuilderContribution;
   @inject(UltimateContribution) protected readonly ultimate!: UltimateContribution;
   @inject(ApplicationShell) protected readonly shell!: ApplicationShell;
@@ -215,7 +222,7 @@ export class CommodoreViceLaunchConfigurationContribution
           throw new Error(`Build failed for ${runProgram.programName}.`);
         }
       }
-      await this.debugSessionManager.start(this.withNoDebug(existing ?? {
+      await this.startVice(this.withNoDebug(existing ?? {
         configuration, name: configuration.name, workspaceFolderUri
       }, noDebug));
     } catch (error) {
@@ -234,13 +241,61 @@ export class CommodoreViceLaunchConfigurationContribution
       programUri,
       noDebug
     );
-    await this.debugSessionManager.start({
+    await this.startVice({
       name: configuration.name,
       configuration,
       ...(workspaceRootUri
         ? { workspaceFolderUri: workspaceRootUri.toString() }
         : {})
     });
+  }
+
+  private async startVice(options: DebugConfigurationSessionOptions): Promise<void> {
+    const manager = this.debugSessionManager;
+    const mode = options.configuration.viceLaunchMode ?? this.preferences.get<string>(
+      COMMODORE_COMMANDER_VICE_LAUNCH_MODE_PREFERENCE, 'embedded', options.workspaceFolderUri
+    );
+    if (normalizeViceLaunchMode(mode) === 'external') {
+      await manager.start(options);
+      return;
+    }
+    // Theia resolves the frame port before checking for duplicate sessions.
+    // Keep that single connection reserved for its owner until shutdown ends.
+    if (this.launchingEmbedded) return;
+    this.launchingEmbedded = true;
+    try {
+      const active = manager.sessions.find(session =>
+        session.configuration.type === COMMODORE_VICE_DEBUG_TYPE &&
+        normalizeViceLaunchMode(session.configuration.viceLaunchMode) === 'embedded'
+      );
+      if (active) {
+        const replace = 'Stop and relaunch';
+        const choice = await this.messageService.warn(
+          `“${active.configuration.name}” is already running in the emulator. Stop it and start “${options.name}”?`,
+          replace, 'Cancel'
+        );
+        if (choice !== replace) return;
+        if (manager.getSession(active.id)) {
+          // terminateSession starts asynchronous shutdown and returns immediately.
+          await new Promise<void>((resolve, reject) => {
+            const listener = manager.onDidDestroyDebugSession(session => {
+              if (session.id === active.id) finish();
+            });
+            const timeout = setTimeout(() => finish(new Error('Timed out stopping the emulator.')), 10000);
+            function finish(error?: Error): void {
+              clearTimeout(timeout);
+              listener.dispose();
+              if (error) reject(error);
+              else resolve();
+            }
+            manager.terminateSession(active).catch(finish);
+          });
+        }
+      }
+      await manager.start(options);
+    } finally {
+      this.launchingEmbedded = false;
+    }
   }
 
   protected getAssemblerContext(resourceUri = this.editorManager.currentEditor?.editor.uri):

@@ -149,6 +149,7 @@ test('createViceProcessArgs enables the embedded VICE transport when requested',
     '0',
     '-keyboardmapping',
     '0',
+    ...(process.platform === 'darwin' ? ['-soundfragsize', '3'] : []),
     '/workspace/out/main.prg'
   ]);
 });
@@ -174,6 +175,7 @@ test('createViceProcessArgs allows embedded launch args to override mouse grab',
     '0',
     '-keyboardmapping',
     '0',
+    ...(process.platform === 'darwin' ? ['-soundfragsize', '3'] : []),
     '/workspace/out/main.prg'
   ]);
 });
@@ -227,6 +229,20 @@ test('VICE reads the closest vice.ini before profile and embedded options', asyn
   assert.deepEqual(createViceProcessArgs({ program, viceArgs: ['-default'] }), ['-default', program]);
 });
 
+test('embedded macOS audio uses a safe fragment size unless explicitly configured', () => {
+  const embedded = ['-cc-embed', '-mouse'];
+  assert.deepEqual(withViceConfig(embedded, undefined, 'darwin'),
+    [...embedded, '-soundfragsize', '3']);
+  for (const flags of [['-soundfragsize', '1'], ['-sounddev', 'sdl'], ['+sound']]) {
+    const args = [...embedded, ...flags];
+    assert.deepEqual(withViceConfig(args, undefined, 'darwin'), args);
+  }
+  assert.deepEqual(withViceConfig(['-config', 'vice.ini', ...embedded], undefined, 'darwin'),
+    ['-config', 'vice.ini', ...embedded]);
+  assert.deepEqual(withViceConfig(embedded, undefined, 'linux'), embedded);
+  assert.deepEqual(withViceConfig(['-mouse'], undefined, 'darwin'), ['-mouse']);
+});
+
 test('standalone VICE honors explicit config without assuming a program directory', () => {
   assert.deepEqual(withViceConfig(['-mouse', '-config', 'custom.ini']),
     ['-config', 'custom.ini', '-mouse']);
@@ -263,6 +279,7 @@ test('createViceProcessArgs does not duplicate an explicit embedded transport fl
     '0',
     '-keyboardmapping',
     '0',
+    ...(process.platform === 'darwin' ? ['-soundfragsize', '3'] : []),
     '/workspace/out/main.prg'
   ]);
 });
