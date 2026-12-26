@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { UltimateMonitor } from '@commodore-commander/ultimate-runtime';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +15,42 @@ const SERVICE = 'commodore-commander.ultimate';
 @injectable()
 export class UltimateServiceImpl implements UltimateService {
   constructor(@inject(KeyStoreService) private readonly keys: Pick<KeyStoreService, 'getPassword' | 'setPassword' | 'deletePassword'>) {}
+
+  private active?: { token: string; monitor: UltimateMonitor; starting: Promise<void> };
+
+  async startMonitor(host: string): Promise<string> {
+    const account = deviceHost(host);
+    const password = await this.keys.getPassword(SERVICE, account);
+    if (this.active) throw new Error('Another hardware monitor is active. Stop it first.');
+    const token = randomUUID();
+    const monitor = new UltimateMonitor(new UltimateClient(account, password, 3000));
+    const starting = monitor.start(account, () => this.onStop());
+    this.active = { token, monitor, starting };
+    try {
+      await starting;
+      return token;
+    } catch (error) {
+      await this.stopMonitor(token);
+      throw error;
+    }
+  }
+
+  async readMonitor(token: string) {
+    if (this.active?.token !== token || !this.active) return;
+    return this.active.monitor.read();
+  }
+
+  async stopMonitor(token: string): Promise<void> {
+    const active = this.active;
+    if (!active || active.token !== token) return;
+    await active.starting.catch(() => undefined);
+    try { await active.monitor.stop(); }
+    finally { if (this.active === active) this.active = undefined; }
+  }
+
+  onStop(): void {
+    if (this.active) void this.stopMonitor(this.active.token).catch(error => console.warn(String(error)));
+  }
 
   async validateHost(host: string): Promise<string> {
     return deviceHost(host);

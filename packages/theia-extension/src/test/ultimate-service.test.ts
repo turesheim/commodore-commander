@@ -70,3 +70,36 @@ test('Test Connection uses a trial password without storing it or resetting the 
     'GET /v1/version saved', 'GET /v1/info saved'
   ]);
 });
+
+test('monitor rolls back partial startup, isolates its owner and releases sockets after signal loss', async t => {
+  const service = new UltimateServiceImpl({
+    async getPassword() { return 'secret'; },
+    async setPassword() {},
+    async deletePassword() { return true; }
+  });
+  const paths: string[] = [];
+  let rejectAudio = true;
+  const server = createServer((req, res) => {
+    assert.equal(req.headers['x-password'], 'secret');
+    assert.equal(req.method, 'PUT');
+    paths.push(req.url!);
+    res.end(JSON.stringify({ errors: rejectAudio && req.url?.includes('audio:start') ? ['busy'] : [] }));
+  }).listen(0, '127.0.0.1');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const host = '127.0.0.1:' + address.port;
+  await assert.rejects(service.startMonitor(host), /busy/);
+  assert.deepEqual(paths, ['/v1/streams/video:start?ip=127.0.0.1', '/v1/streams/audio:start?ip=127.0.0.1',
+    '/v1/streams/video:stop']);
+  rejectAudio = false;
+  const token = await service.startMonitor(host);
+  await service.stopMonitor('other window');
+  await assert.rejects(service.startMonitor(host), /already|active/);
+  assert.equal(await service.readMonitor(token), undefined);
+  assert.deepEqual(paths.slice(-2), ['/v1/streams/audio:stop', '/v1/streams/video:stop']);
+  await service.stopMonitor(token);
+  const next = await service.startMonitor(host);
+  await service.stopMonitor(next);
+});

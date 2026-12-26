@@ -219,6 +219,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   })).inSingletonScope();
   bindViewContribution(bind, UltimateViewContribution);
   bind(UltimateContribution).toSelf().inSingletonScope();
+  bind(FrontendApplicationContribution).toService(UltimateContribution);
   bind(CommandContribution).toService(UltimateContribution);
   bind(MenuContribution).toService(UltimateContribution);
   bind(RuntimeSetupService).toDynamicValue(context =>

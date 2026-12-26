@@ -1,6 +1,8 @@
 import { checkD64, mountPath, parseDrives, type UltimateDrive } from './drives';
 export * from './drives';
 export * from './storage';
+export * from './monitor';
+import { isIPv4 } from 'node:net';
 
 export interface UltimateInfo {
   api: string;
@@ -51,6 +53,13 @@ export class UltimateClient {
       product: typeof product === 'string' ? product : undefined,
       firmware: typeof firmware_version === 'string' ? firmware_version : undefined
     };
+  }
+
+  async stream(kind: 'video' | 'audio', receiver?: string): Promise<void> {
+    if (!['video', 'audio'].includes(kind) || (receiver !== undefined && !isIPv4(receiver))) {
+      throw new Error('Invalid stream destination.');
+    }
+    await this.request(`streams/${kind}:${receiver ? 'start?ip=' + receiver : 'stop'}`, undefined, 'PUT');
   }
 
   async drives(): Promise<UltimateDrive[]> {

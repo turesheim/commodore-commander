@@ -9,6 +9,9 @@ export type UltimateProfile = { id: string; name: string; host: string };
 export type DiskSource = { localUri: string } | { devicePath: string };
 
 export interface UltimateService {
+  startMonitor(host: string): Promise<string>;
+  readMonitor(token: string): Promise<import('@commodore-commander/ultimate-runtime').MonitorFrame | undefined>;
+  stopMonitor(token: string): Promise<void>;
   readMemory(host: string, expression: string, length: number, debugUri?: string): Promise<MemorySnapshot>;
   drives(host: string): Promise<UltimateDrive[]>;
   mount(host: string, drive: UltimateDrive, source: DiskSource): Promise<void>;
