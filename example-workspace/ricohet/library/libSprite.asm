@@ -265,35 +265,17 @@ reslo:
     .byte %00000000
 balllo:
     .byte %00000000
-/*
-    Determine the offset of the sprite x-position address
-*/
-get_sprite_offset:
-    ldx SpriteIndex
-    lda #$00
-
-    get_sprite_offset_loop:
-        cpx #$00
-        beq got_sprite_offset
-        clc
-        adc #$2
-        dex
-        jmp get_sprite_offset_loop
-
-    got_sprite_offset:
-        rts
-
 draw_sprite:
-    // set vertical position
-    jsr get_sprite_offset
+    // VIC-II position registers are consecutive X/Y pairs.
+    lda SpriteIndex
+    asl
     tay
-    jsr get_yl
+    ldx SpriteIndex
+    lda spriteOffsets,x
+    tax
+    lda SpriteMem + yl,x
     sta $d001,y
-
-    // set horizontal position
-    jsr get_sprite_offset
-    tay
-    jsr get_xl
+    lda SpriteMem + xl,x
     sta $d000,y
 
     /*
@@ -348,16 +330,13 @@ wrap_negative:
     jmp wrap_positive
 
 frame_wrapped:
-    sta temp                    // Store updated frame within [0,11]
-    jsr store_frame
+    jsr store_frame             // Store updated frame within [0,11]
     asl                         // Multiply by two to index word table
     tay
     lda SpriteIndex
     tax                         // Put the sprite number in X
     lda BallFramePtr,y          // Load sprite pointer value
     sta $07f8,x
-    lda temp
-    jsr store_frame
     draw_sprite_end:
 
 rts
@@ -778,11 +757,9 @@ ball_lost_extra_msb_done:
 rts
 
 clear_sprite_slot:
-    jsr getspritebase
+    ldx SpriteIndex
+    lda spriteOffsets,x
     tax
-    stx temp1
-
-    lda temp1
     clc
     adc #spritelen
     sta temp2

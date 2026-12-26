@@ -69,155 +69,64 @@ BackupMem:
 .const MaxHorizontalVelocity = $70
 .const MaxVerticalVelocity   = $70
 
-ldx #0
-stx SpriteIndex
+// Index the eight-byte records in constant time, including for ball three.
+// Preserve flags (especially carry), A on stores, and Y for VIC register access.
+spriteOffsets:
+    .fill SpriteDataSize / spritelen, i * spritelen
 
-get_flags:
+.macro load_sprite_field(field) {
     php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #f                  // Add index to get fieldaddr
-    jmp get_val
-
-
-get_frame:
-    php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #frame              // Add index to get fieldaddr
-    jmp get_val
-
-get_xl:
-    php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #xl                 // Add index to get fieldaddr
-    jmp get_val
-
-get_yl:
-    php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #yl                 // Add index to get fieldaddr
-    jmp get_val
-
-get_ya:
-    php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #ya                 // Add index to get fieldaddr
-    jmp get_val
-
-get_xa:
-    php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #xa                 // Add index to get fieldaddr
-    jmp get_val
-
-get_xv:
-    php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #xv                 // Add index to get fieldaddr
-    jmp get_val
-
-get_yv:
-    php
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #yv                 // Add index to get fieldaddr
-
-    // jmp get_val // next instr
-
-get_val:
-    tax                     // .A -> .X
-    lda SpriteMem,x         // load fieldaddr -> .A
+    ldx SpriteIndex
+    lda spriteOffsets,x
+    tax
+    lda SpriteMem + field,x
     plp
     rts
+}
 
-store_flags:
+.macro store_sprite_field(field) {
     php
+    ldx SpriteIndex
+    .if (field == xv || field == yv) {
+        // Only sprites 1–3 are balls. The paddle is positioned directly.
+        cpx #1
+        bcc !+
+        cpx #4
+        bcs !+
+        cmp #0                  // Clamp routines test the sign of A
+        .if (field == xv) {
+            jsr clamp_horizontal_velocity
+        } else {
+            jsr clamp_vertical_velocity
+        }
+    !:
+    }
     pha
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #f                  // Add index to get fieldaddr
-    jmp store_val
-
-store_frame:
-    php
-    pha
-    jsr getspritebase       // Get spritebase in .A
-    clc                     // Clear the carry flag
-    adc #frame              // Add index to get fieldaddr
-    jmp store_val
-
-store_xl:
-    php
-    pha
-    jsr getspritebase       // Get spritebase in .A
-    clc
-    adc #xl                 // Add index to get fieldaddr
-    jmp store_val
-
-store_yl:
-    php
-    pha
-    jsr getspritebase       // Get spritebase in .A
-    clc
-    adc #yl                 // Add index to get fieldaddr
-    jmp store_val
-
-store_xa:
-    php
-    pha
-    jsr getspritebase       // Get spritebase in .A
-    clc
-    adc #xa                 // Add index to get fieldaddr
-    jmp store_val
-
-store_ya:
-    php
-    pha
-    jsr getspritebase       // Get spritebase in .A
-    clc
-    adc #ya                 // Add index to get fieldaddr
-    jmp store_val
-
-store_xv:
-    php
-    pha
-    jsr should_clamp
-    beq store_xv_skip_clamp
+    lda spriteOffsets,x
+    tax
     pla
-    jsr clamp_horizontal_velocity
-    pha
-store_xv_skip_clamp:
-    jsr getspritebase       // Get spritebase in .A
-    clc
-    adc #xv                 // Add index to get fieldaddr
-    jmp store_val
-
-store_yv:
-    php
-    pha
-    jsr should_clamp
-    beq store_yv_skip_clamp
-    pla
-    jsr clamp_vertical_velocity
-    pha
-store_yv_skip_clamp:
-    jsr getspritebase       // Get spritebase in .A
-    clc
-    adc #yv                 // Add index to get fieldaddr
-    // jmp store_val        // -> next instr
-
-store_val:
-    tax                     // .A -> .X
-    pla
+    sta SpriteMem + field,x
     plp
-    sta SpriteMem,x         // load fieldaddr -> .A
     rts
+}
+
+get_flags:   load_sprite_field(f)
+get_frame:   load_sprite_field(frame)
+get_xl:      load_sprite_field(xl)
+get_yl:      load_sprite_field(yl)
+get_xa:      load_sprite_field(xa)
+get_ya:      load_sprite_field(ya)
+get_xv:      load_sprite_field(xv)
+get_yv:      load_sprite_field(yv)
+
+store_flags: store_sprite_field(f)
+store_frame: store_sprite_field(frame)
+store_xl:    store_sprite_field(xl)
+store_yl:    store_sprite_field(yl)
+store_xa:    store_sprite_field(xa)
+store_ya:    store_sprite_field(ya)
+store_xv:    store_sprite_field(xv)
+store_yv:    store_sprite_field(yv)
 
 clamp_horizontal_velocity:
     bmi clamp_h_neg
@@ -271,34 +180,3 @@ clamp_v_keep:
     pla
 clamp_v_done:
     rts
-
-should_clamp:
-    ldx SpriteIndex
-    cpx #$01
-    beq should_clamp_yes
-    cpx #$02
-    beq should_clamp_yes
-    cpx #$03
-    beq should_clamp_yes
-    lda #$00
-    rts
-
-should_clamp_yes:
-    lda #$01
-    rts
-
-// getspritebase -> .A  -- uses .X
-getspritebase:
-    ldx SpriteIndex
-    lda #$00
-
-    getspritebase_loop:
-        cpx #$00
-        beq gotspritebase
-        clc
-        adc #spritelen
-        dex
-        jmp getspritebase_loop
-
-    gotspritebase:
-        rts
