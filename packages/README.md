@@ -6,7 +6,7 @@ The Electron application lives in `applications/electron`.
 | Package | Responsibility |
 | --- | --- |
 | `language-support` | Documents, includes, symbols, editor services, machine profiles, reference data, and build planning. No Theia dependency. |
-| `ultimate-runtime` | C64 Ultimate REST client for device information, PRG uploads and SID playback. Independent of Theia and VICE. |
+| `ultimate-runtime` | C64 Ultimate REST controls, program and media launches, memory reads, FTP storage and UDP video/audio reception. Independent of Theia and VICE. |
 | `vice-runtime` | VICE resource/executable discovery, launch flags, external process lifecycle, standalone embedded process ownership, native frame parsing/transport, embedded stdout framing, and the CCV1 JSON wire codec. No Theia or DAP dependency. |
 | `debug-adapter` | DAP sessions, VICE binary monitor connections, breakpoints, source mapping, stack reconstruction, and disassembly. Uses `vice-runtime` for process lifecycle. |
 | `theia-extension` | Theia commands, views, editors, preferences, build execution, and integration with the debug adapter and runtime. |

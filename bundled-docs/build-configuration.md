@@ -185,9 +185,9 @@ tools without changing shared project files:
   Assembler and SIDScore. `COMMODORE_COMMANDER_JAVA_RUNTIME` still takes
   precedence.
 - `commodoreCommander.VICE.launchMode`: VICE launch surface. It defaults to
-  `patchedView`, the embedded Theia view intended for patched VICE runtimes
+  `embedded`, the embedded Theia view intended for patched VICE runtimes
   with frame/input transport. The patched runtime baseline is VICE 3.10.0 from
-  SourceForge tag `tags/v3.10/vice`. Use `externalWindow` for a stock external
+  SourceForge tag `tags/v3.10/vice`. Use `external` for a stock external
   VICE process and native VICE window.
 - `commodoreCommander.VICE.runtimePath`: VICE runtime or installation root
   containing `share/vice`. Leave it empty to use bundled VICE when available,
@@ -235,7 +235,7 @@ C64 Ultimate…** for a one-off run. Choose the destination and confirm
 the reset. Commander builds the resolved program with the active profile.
 
 For repeat runs, add an entry to the `configurations` array in
-`.theia/launch.json`. Use the device ID from user settings and the PRG
+`.theia/launch.json`. Use the device ID shown in **Edit Device** and the PRG
 path matching the program's `runProgram` in the active build profile.
 
 ```json
@@ -253,3 +253,7 @@ Select this entry in Run and Debug and use **Run Without Debugging**
 KickAssembler build. Use a foreground task that exits successfully and
 rewrites the selected PRG. A failed task, missing file or unchanged output
 stops the upload. Select a VICE launch configuration for F5 debugging.
+
+To see the output in Commander, [start monitoring](runtime-setup.md#live-video-and-audio)
+the same device. The launch uses the configured device ID even when
+another machine is visible in the **Emulator** view.

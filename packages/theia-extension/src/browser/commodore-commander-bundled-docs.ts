@@ -63,7 +63,7 @@ export const BUNDLED_DOCUMENTS: readonly BundledDocumentationEntry[] = [
   {
     path: 'runtime-setup.md',
     label: 'Runtime Setup',
-    details: 'Java and VICE setup, current platform coverage and troubleshooting'
+    details: 'Java, VICE and C64 Ultimate setup, live monitoring and troubleshooting'
   },
   {
     path: 'editing-user-guide.md',

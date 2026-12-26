@@ -1,7 +1,12 @@
 # C64 Ultimate runtime
 
-This package implements read-only connection checks and machine controls, plus
-single-request PRG, CRT and SID uploads using the [Ultimate REST API](https://1541u-documentation.readthedocs.io/en/master/api/api_calls.html).
+The [Ultimate REST API](https://1541u-documentation.readthedocs.io/en/master/api/api_calls.html)
+client checks connectivity, controls the machine, launches PRG, CRT and SID
+files, manages disk mounts, reads memory and starts or stops streams.
+`UltimateStorage` handles FTP browsing and uploads. `UltimateMonitor` receives
+UDP video and stereo audio. The Theia backend owns the monitoring session
+and the frontend handles canvas rendering and Web Audio playback.
+See [stream measurements and test procedures](../../design-docs/ultimate-streaming.md).
 The caller chooses the address, supplies credentials and obtains confirmation
 before a reset. See [device setup](../../bundled-docs/runtime-setup.md#c64-ultimate).
 

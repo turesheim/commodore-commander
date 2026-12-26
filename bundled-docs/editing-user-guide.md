@@ -117,12 +117,12 @@ Type a keyword or press **Ctrl+Space** in BASIC code for suggestions and usage
 examples. For example, type `pri` to choose `PRINT` or `PRINT#`. Completions
 insert uppercase keywords and skip strings, DATA fields and REM comments.
 
-Select **C64** in Machine, then click the editor's play button or choose
+Select the C64 emulator in the **Emulator** view, then click the editor's play button or choose
 **Run C64 BASIC in Machine** in the command palette. Each run replaces the
 standalone machine with a fresh C64 and runs a temporary PRG made from the
 current editor text, including unsaved edits. Save separately to keep changes.
 Stop any debug session first. Look for a white greeting on green. Change the
-last 5 to 2 and run again for red. Use Machine power to stop, then Run to restart.
+last 5 to 2 and run again for red. Use the power switch to stop, then Run to restart.
 
 Use unique, increasing line numbers from 0 to 63999. Blank lines are ignored.
 Keep each line within 80 characters including the number, counting a PETSCII
@@ -133,4 +133,4 @@ In literal text use {CLR}, {HOME}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {WHITE},
 {BLACK}, {RED}, {GREEN}, {BLUE}, {YELLOW}, {RVS-ON}, {RVS-OFF} or {$HH}
 for a hexadecimal PETSCII byte except $00 and $22. Use CHR$(34) for a quote.
 Unsupported characters and line errors are reported before launch. The C64
-interpreter reports BASIC syntax and runtime errors in Machine.
+interpreter reports BASIC syntax and runtime errors in the **Emulator** view.

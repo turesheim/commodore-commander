@@ -1,9 +1,11 @@
 # C64 Ultimate streaming investigation
 
 [Issue #139](https://github.com/turesheim/commodore-commander/issues/139)
-remains open. Hardware testing confirmed simultaneous PAL video and audio reception.
-A receiver prototype is feasible on the tested firmware. Defer audio quality
-and synchronization claims until presentation timing has been measured.
+closed after [PR #149](https://github.com/turesheim/commodore-commander/pull/149)
+added [live monitoring](../bundled-docs/runtime-setup.md#live-video-and-audio)
+to the Emulator view. Hardware testing confirmed simultaneous PAL video and
+audio reception. [Issue #150](https://github.com/turesheim/commodore-commander/issues/150)
+tracks presentation latency, synchronization, listening and recovery tests.
 
 ## Documented behavior
 
@@ -106,7 +108,7 @@ first complete frame and clean audio. Verify stop behavior and resource
 release on close, quit and network loss. End-to-end latency, audible recovery, A/V synchronization, NTSC behavior
 and physical disconnect recovery remain unmeasured.
 
-## Machine view prototype
+## Monitoring in the Emulator view
 
 1. Build with `npm run theia:build` and start with `npm run theia:start`.
    Add a device under **Run → C64 Ultimate**. Reserve it for the test.
@@ -117,7 +119,7 @@ and physical disconnect recovery remain unmeasured.
    FPS, dropped frames and audio underruns. Choose **Stop monitoring** before
    handing the machine to another user. Changing the selection ends monitoring.
 
-The existing machine view hosts the monitor. CSS contain scaling preserves
+VICE and hardware share the machine selector, screen area and FPS footer. CSS contain scaling preserves
 the raster aspect ratio and the editor palette maps VIC indices to pixels.
 Hardware has no VICE power, debug or input handlers. The Node backend uses
 the route to the device to select an IPv4 receiver, binds both UDP sockets
