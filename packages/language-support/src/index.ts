@@ -8,6 +8,7 @@ export {
   createKickAssemblerInvocation,
   findKickAssemblerBuildConfigurationPath,
   loadKickAssemblerBuildConfiguration,
+  parseKickAssemblerTasks,
   parseKickAssemblerBuildConfiguration,
   resolveKickAssemblerBuildConfiguration
 } from './build/kick-assembler-build-configuration.ts';
@@ -161,6 +162,7 @@ export type {
   KickAssemblerCompilerDiagnostic
 } from './build/kick-assembler-compiler-diagnostics.ts';
 export type {
+  KickAssemblerTaskIdentity,
   KickAssemblerBuildConfiguration,
   KickAssemblerBuildConfigurationDefaults,
   KickAssemblerBuildConfigurationEnvironment,

@@ -222,7 +222,7 @@ function printHelp(): void {
 
 Options:
   -w, --workspace <path>   Workspace root. Defaults to the current directory.
-  -c, --config <path>      Build config file. Defaults to project discovery.
+  -c, --config <path>      Task file. Defaults to .theia/tasks.json.
   -f, --profile <name>     Build profile to apply to programs without one.
   -p, --program <name>     Program name to build. Repeat or comma-separate.
   -r, --changed <path>     Changed source or generated asset to scope rebuilds.

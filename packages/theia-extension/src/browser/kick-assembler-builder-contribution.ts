@@ -214,7 +214,7 @@ export class KickAssemblerBuilderContribution
       ),
       {
         label: '$(plus) Create new profile...',
-        description: 'Add profile to workspace build config',
+        description: 'Add a workspace build task to .theia/tasks.json',
         value: CREATE_PROFILE_PICK_VALUE,
         alwaysShow: true
       }
@@ -428,7 +428,7 @@ export class KickAssemblerBuilderContribution
         alignment: StatusBarAlignment.LEFT,
         priority: 91,
         command: KickAssemblerBuilderCommands.SELECT_PROFILE.id,
-        tooltip: `Kick Assembler profile from ${labelForUri(currentConfiguration.configUri)}`
+        tooltip: 'Select Kick Assembler build profile'
       });
     }
   }

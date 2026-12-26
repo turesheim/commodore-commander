@@ -287,7 +287,7 @@ export class CommodoreViceDebugAdapterContribution
     workspaceRootPath: string
   ): DebugConfiguration {
     const runProgramPath = program.runProgramPath ??
-      path.join(program.outputDirectoryPath, `${program.name}.prg`);
+      path.join(program.outputDirectoryPath, `${path.parse(program.entryPath).name}.prg`);
     return {
       type: COMMODORE_VICE_DEBUG_TYPE,
       request: 'launch',

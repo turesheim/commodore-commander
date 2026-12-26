@@ -14,7 +14,7 @@ _What can be assembled._
 
 A program is a source root such as `src/game.asm`, `src/loader.asm`, or
 `experiments/sprite-test.asm`. Programs may be declared in
-`commodore-commander.build.json`, but the workspace planner also auto-detects
+`.theia/tasks.json`, but the workspace planner also auto-detects
 standalone `.asm` files that are not included by another source file.
 Automatic build/editor discovery shares default directory exclusions, including
 `dist`, `out` and `src-gen`; explicit imports and configured roots remain valid
@@ -28,7 +28,6 @@ A program can define:
 - `runProgram` path
 - generated asset roots
 - default build profile
-- optional Commodore machine section for VICE launch overrides
 
 ## Profile
 
@@ -50,29 +49,10 @@ profile settings.
 
 _How a program is launched._
 
-A run optionally names a program, profile, machine, output PRG, and build
-policy. It is useful when a workspace has several launchable utilities or when
-the same program needs different launch behavior.
-
-A run can define:
-
-- program name
-- profile name
-- optional Commodore machine section
-- PRG path to start
-- build policy: `ifStale`, `always`, or `never`
-
-The custom `Run Kick Assembler Program...` command has been removed. Launching
-now goes through Theia's native Run and Debug commands and `launch.json`
-configuration. From an active assembler source, F5/Ctrl+F5 can offer to create a
-matching `commodore-vice` entry in `.theia/launch.json` and start that entry.
-The debug-start bridge asks the build service for the active source's runnable
-program, writes or updates the matching Kick Assembler build task in
-`.theia/tasks.json`, and starts the debug configuration with a Kick Assembler
-`preLaunchTask` unless an existing configuration already defines one.
-Configured runs remain part of the build model, but there is still no separate
-run picker and the `ifStale`/`always`/`never` build-policy flow is not fully
-surfaced in the Theia launch path.
+A launch entry in `.theia/launch.json` specifies the PRG and target machine.
+Its optional `preLaunchTask` references a task label. Starting an active
+assembler source uses a matching VICE entry or a temporary configuration.
+Without a pre-launch task the IDE builds the owning program directly.
 
 ## Active Machine
 
@@ -83,11 +63,7 @@ drives reference lookup filtering and is exposed through the right toolbar. The
 old direct selected-machine launcher has been removed; VICE process startup now
 belongs to Theia launch configurations and the debug adapter.
 
-If a program has a `machine` section, generated launch entries use that
-profile/model/options. Named run `machine` sections override the program
-machine only for that named run. When no machine is provided, the debug adapter
-falls back to the default C64 profile. Wiring the workspace Active Machine
-preference into generated launch entries remains future Theia launch/task work.
+A VICE launch entry can override the active machine with `machine`.
 
 Machine sections use this shape:
 

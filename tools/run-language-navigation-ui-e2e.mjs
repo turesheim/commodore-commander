@@ -45,8 +45,13 @@ async function main() {
   await fs.writeFile(path.join(library, 'lib/directions.asm'), '// Imported direction target\n!cross:\n  nop\n');
   await fs.writeFile(path.join(library, 'lib/global.asm'), '// Global import target\nImported:\n  rts\n');
   await fs.writeFile(path.join(workspace, 'unrelated.asm'), '.filenamespace Library\nTarget:\n  rts\n');
-  await fs.writeFile(path.join(workspace, 'commodore-commander.build.json'), JSON.stringify({
-    libraryRoots: ['../library'], programs: [{ name: 'main', root: 'main.asm' }, { name: 'unrelated', root: 'unrelated.asm' }]
+  await fs.mkdir(path.join(workspace, '.theia'), { recursive: true });
+  await fs.writeFile(path.join(workspace, '.theia', 'tasks.json'), JSON.stringify({
+    version: '2.0.0',
+    tasks: [{ label: 'Build workspace', type: 'commodore-kickassembler-build', task: 'build', libraryRoots: ['../library'] },
+      ...['main', 'unrelated'].map(programName => ({
+        label: `Build ${programName}`, type: 'commodore-kickassembler-build', task: 'build', programName
+      }))]
   }));
   let log = '', ws, exitResult;
   const child = spawn(load('electron'), [path.join(root, 'applications/electron/lib/backend/electron-main.js'), workspace,

@@ -67,9 +67,8 @@ source, or explicitly report its absence.
   gaps. Delta indexes and broader macro/conditional semantics can wait unless
   needed to fix promised workflows. See [language architecture](language-support-architecture.md)
   and the [language-support report](ts-language-support-report.md).
-- Keep Program/Profile/Run in `commodore-commander.build.json`; existing tasks
-  and `preLaunchTask` wiring need policy integration, validation, diagnostics and
-  clean/headless-equivalent behavior. See [build and launch design](target-build-run.md).
+- Keep build settings in native tasks and machine selection in launch entries.
+  See [build and launch design](target-build-run.md).
 - Preserve separate standalone/debug owners and shutdown/validation policies;
   extend the [existing real VICE/UI test rig](vice-e2e-test-rig.md). Further runtime
   extraction and richer trace provenance are not blanket release prerequisites.

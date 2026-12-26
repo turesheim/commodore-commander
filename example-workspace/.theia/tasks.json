@@ -2,34 +2,84 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Commodore Commander: Build hello",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "hello",
+      "entryFile": "kickassembler/hello.asm",
+      "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build screencolors",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "screencolors",
+      "entryFile": "kickassembler/screencolors.asm",
+      "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build martin-galway-arkadrum",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "martin-galway-arkadrum",
+      "entryFile": "music/MartinGalway/arkadrum.asm",
+      "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build martin-galway-arkanoid",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "martin-galway-arkanoid",
+      "entryFile": "music/MartinGalway/arkanoid.asm",
+      "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build martin-galway-gameover",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "martin-galway-gameover",
+      "entryFile": "music/MartinGalway/gameover.asm",
+      "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build martin-galway-rambload",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "martin-galway-rambload",
+      "entryFile": "music/MartinGalway/rambload.asm",
+      "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build martin-galway-wizball",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "martin-galway-wizball",
+      "entryFile": "music/MartinGalway/wizball.asm",
+      "group": "build"
+    },
+    {
       "label": "Commodore Commander: Build debug-demo",
       "type": "commodore-kickassembler-build",
       "task": "build",
-      "executionType": "customExecution",
       "programName": "debug-demo",
-      "profileName": "debug",
-      "group": "build",
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "silent",
-        "panel": "dedicated",
-        "showReuseMessage": false
-      }
+      "entryFile": "kickassembler/debug-demo.asm",
+      "group": "build"
     },
     {
       "label": "Commodore Commander: Build visual-debugger-demo",
       "type": "commodore-kickassembler-build",
       "task": "build",
-      "executionType": "customExecution",
       "programName": "visual-debugger-demo",
-      "profileName": "debug",
-      "group": "build",
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "silent",
-        "panel": "dedicated",
-        "showReuseMessage": false
-      }
+      "entryFile": "kickassembler/visual-debugger-demo.asm",
+      "group": "build"
+    },
+    {
+      "label": "Commodore Commander: Build bouncing-balls",
+      "type": "commodore-kickassembler-build",
+      "task": "build",
+      "programName": "bouncing-balls",
+      "entryFile": "kickassembler/bouncing-balls.asm",
+      "group": "build"
     }
   ]
 }

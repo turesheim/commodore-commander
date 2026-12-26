@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import {
   createKickAssemblerInvocation,
   loadKickAssemblerBuildConfiguration,
+  parseKickAssemblerTasks,
   parseKickAssemblerBuildConfiguration,
   resolveKickAssemblerBuildConfiguration
 } from '../src/build/kick-assembler-build-configuration.ts';
@@ -474,31 +475,36 @@ test('KickAssemblerWorkspaceBuildPlanner keeps discovered standalone programs be
   }
 });
 
-test('loadKickAssemblerBuildConfiguration reads project config files and CI overrides', async () => {
+test('native task validation identifies broken and ambiguous build definitions', () => {
+  const build = { type: 'commodore-kickassembler-build', task: 'build', label: 'Game', programName: 'game' };
+  assert.throws(() => parseKickAssemblerTasks('{"tasks": ['), /tasks.json at offset/);
+  assert.throws(() => parseKickAssemblerTasks(JSON.stringify({ tasks: [build, build] })), /duplicates task label/);
+  assert.throws(() => parseKickAssemblerTasks(JSON.stringify({
+    tasks: [build, { ...build, label: 'Other' }]
+  })), /duplicates program/);
+  assert.throws(() => parseKickAssemblerTasks(JSON.stringify({
+    tasks: [{ ...build, programName: '', entryFile: 'game.asm' }]
+  })), /programName/);
+});
+
+test('loadKickAssemblerBuildConfiguration reads native tasks and CI overrides', async () => {
   const temporaryRoot = await mkdtemp(
     path.join(os.tmpdir(), 'commodore-commander-build-config-')
   );
 
   try {
-    await writeFile(
-      path.join(temporaryRoot, 'commodore-commander.build.json'),
-      JSON.stringify({
-        kickAssemblerJar: 'tools/project-kickass.jar',
-        defaultProfile: 'ci',
-        profiles: {
-          ci: {
-            outputFolder: 'ci-out',
-            assemblerArgs: ['-define', 'CI']
-          }
-        },
-        programs: [
-          {
-            name: 'main',
-            root: 'src/main.asm'
-          }
-        ]
-      })
-    );
+    await mkdir(path.join(temporaryRoot, '.theia'));
+    await writeFile(path.join(temporaryRoot, '.theia', 'tasks.json'), `{
+      // Other task types must not affect the planner.
+      "tasks": [
+        { "type": "shell", "label": "Lint" },
+        { "type": "commodore-kickassembler-build", "task": "build", "label": "CI",
+          "profileName": "ci", "group": { "kind": "build", "isDefault": true },
+          "outputFolder": "ci-out", "assemblerArgs": ["-define", "CI"] },
+        { "type": "commodore-kickassembler-build", "task": "build", "label": "Build game",
+          "programName": "main", "entryFile": "\${workspaceFolder}/src/main.asm" },
+      ],
+    }`);
 
     const configuration = await loadKickAssemblerBuildConfiguration(temporaryRoot, {
       environment: {
@@ -509,8 +515,9 @@ test('loadKickAssemblerBuildConfiguration reads project config files and CI over
 
     assert.equal(
       configuration.configPath,
-      path.join(temporaryRoot, 'commodore-commander.build.json')
+      path.join(temporaryRoot, '.theia', 'tasks.json')
     );
+    assert.equal(configuration.programs[0]?.entryPath, path.join(temporaryRoot, 'src/main.asm'));
     assert.equal(configuration.defaultProfileName, 'ci');
     assert.equal(configuration.programs[0]?.machine, undefined);
     assert.equal(configuration.programs[0]?.kickAssemblerJar, '/opt/kickass/KickAss.jar');

@@ -45,6 +45,7 @@
     "typescript": "^5.7.0"
   },
   "dependencies": {
+    "jsonc-parser": "^2.3.1",
     "langium": "4.2.2",
     "langium-cli": "4.2.1"
   }

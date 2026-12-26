@@ -1,4 +1,5 @@
-import { access, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { modify, applyEdits } from 'jsonc-parser';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -12,16 +13,13 @@ import {
   KickAssemblerWorkspaceBuildPlanner,
   findKickAssemblerBuildConfigurationPath,
   loadKickAssemblerBuildConfiguration,
-  parseKickAssemblerBuildConfiguration,
+  parseKickAssemblerTasks,
   pathToDocumentUri,
   resolveKickAssemblerBuildConfiguration,
   type KickAssemblerBuildConfiguration,
   type KickAssemblerBuildConfigurationEnvironment,
   type KickAssemblerBuildProgram,
-  type KickAssemblerBuildSettingsConfiguration,
-  type KickAssemblerBuildProfileConfiguration,
   type CommodoreMachineLaunchConfiguration,
-  type KickAssemblerProgramConfiguration,
   type ResolvedKickAssemblerRunConfiguration
 } from '@commodore-commander/language-support';
 
@@ -50,22 +48,6 @@ import {
 } from '../common/commodore-commander-tool-preferences';
 import { observeRpcClientClose } from './rpc-client-lifecycle';
 
-const DEFAULT_BUILD_CONFIG_FILE = 'commodore-commander.build.json';
-const DEFAULT_PROFILE_NAME = 'debug';
-const FALLBACK_PROGRAM_NAME = 'main';
-const DEFAULT_OUTPUT_FOLDER = 'out';
-
-interface EnsureWorkspaceBuildConfigurationOptions {
-  profileName?: string;
-  setActiveProfile?: boolean;
-  programNames?: readonly string[];
-}
-
-interface MutableKickAssemblerBuildConfiguration
-  extends KickAssemblerBuildConfiguration {
-  profiles?: Record<string, KickAssemblerBuildProfileConfiguration>;
-  programs?: KickAssemblerProgramConfiguration[];
-}
 
 interface SelectedRunProgram {
   program: KickAssemblerBuildProgram;
@@ -82,6 +64,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
   private clientConnectionCloseListener: Disposable | undefined;
   private pendingRequest: KickAssemblerBuildRequest | undefined;
   private drainLoop: Promise<void> | undefined;
+  private readonly activeProfiles = new Map<string, string>();
   private buildConfigurationMutation: Promise<void> = Promise.resolve();
 
   dispose(): void {
@@ -158,6 +141,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
     request: KickAssemblerBuildConfigurationRequest
   ): Promise<KickAssemblerWorkspaceLookupConfiguration> {
     const configuration = await loadKickAssemblerBuildConfiguration(fileURLToPath(request.workspaceRootUri), {
+      profileName: this.activeProfiles.get(fileURLToPath(request.workspaceRootUri)),
       environment: await this.getBuildEnvironment(request.resourceUri ?? request.workspaceRootUri)
     });
     return {
@@ -174,13 +158,6 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
       throw new Error('Specify either runName or programName, not both.');
     }
 
-    const configurationSummary = await this.ensureWorkspaceBuildConfiguration(
-      request,
-      {
-        ...(request.profileName ? { profileName: request.profileName } : {}),
-        ...(request.programName ? { programNames: [request.programName] } : {})
-      }
-    );
     const workspaceRootPath = fileURLToPath(request.workspaceRootUri);
     const changedPath = request.resourceUri
       ? fileURLToPath(request.resourceUri)
@@ -189,7 +166,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
       request.resourceUri ?? request.workspaceRootUri
     );
     const activeProfileName =
-      request.profileName ?? configurationSummary.activeProfileName;
+      request.profileName ?? this.activeProfiles.get(workspaceRootPath);
     let configuration = await loadKickAssemblerBuildConfiguration(
       workspaceRootPath,
       {
@@ -204,9 +181,9 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
     if (request.runName && !selectedRun) {
       throw new Error(`Unknown Kick Assembler run "${request.runName}".`);
     }
-    const selectedProfileName = selectedRun?.profileName ?? activeProfileName;
+    const selectedProfileName = selectedRun?.profileName ?? activeProfileName ?? configuration.defaultProfileName;
     const selectedProgramName = selectedRun?.programName ?? request.programName;
-    if (selectedProfileName !== activeProfileName) {
+    if (selectedProfileName !== configuration.defaultProfileName) {
       configuration = await loadKickAssemblerBuildConfiguration(
         workspaceRootPath,
         {
@@ -274,8 +251,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
     request: KickAssemblerSetActiveProfileRequest
   ): Promise<KickAssemblerWorkspaceBuildConfigurationSummary> {
     return this.ensureWorkspaceBuildConfiguration(request, {
-      profileName: request.profileName,
-      setActiveProfile: true
+      profileName: request.profileName
     });
   }
 
@@ -312,15 +288,8 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
       const changedPath = request.resourceUri
         ? fileURLToPath(request.resourceUri)
         : undefined;
-      const configurationSummary = await this.ensureWorkspaceBuildConfiguration(
-        request,
-        {
-          ...(request.profileName ? { profileName: request.profileName } : {}),
-          ...(request.programNames ? { programNames: request.programNames } : {})
-        }
-      );
       const activeProfileName =
-        request.profileName ?? configurationSummary.activeProfileName;
+        request.profileName ?? this.activeProfiles.get(workspaceRootPath);
       const environment = await this.getBuildEnvironment(
         request.resourceUri ?? request.workspaceRootUri
       );
@@ -467,7 +436,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
 
   private async ensureWorkspaceBuildConfiguration(
     request: KickAssemblerBuildConfigurationRequest,
-    options: EnsureWorkspaceBuildConfigurationOptions = {}
+    options: { profileName?: string } = {}
   ): Promise<KickAssemblerWorkspaceBuildConfigurationSummary> {
     const mutation = this.buildConfigurationMutation.then(
       () => this.doEnsureWorkspaceBuildConfiguration(request, options),
@@ -482,243 +451,37 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
 
   private async doEnsureWorkspaceBuildConfiguration(
     request: KickAssemblerBuildConfigurationRequest,
-    options: EnsureWorkspaceBuildConfigurationOptions
+    options: { profileName?: string }
   ): Promise<KickAssemblerWorkspaceBuildConfigurationSummary> {
     const workspaceRootPath = fileURLToPath(request.workspaceRootUri);
     const changedPath = request.resourceUri
       ? fileURLToPath(request.resourceUri)
       : undefined;
-    const loaded = await this.readMutableBuildConfiguration(workspaceRootPath);
-    const configuration = loaded.configuration;
-    let changed = loaded.created;
-
-    const profiles = configuration.profiles ?? {};
-    configuration.profiles = profiles;
-    const requestedProfileName = options.profileName?.trim();
-    const activeProfileName =
-      requestedProfileName || configuration.defaultProfile || DEFAULT_PROFILE_NAME;
-
-    if (!profiles[activeProfileName]) {
-      profiles[activeProfileName] = this.createDefaultProfileSettings();
-      changed = true;
-    } else if (isEmptySettings(profiles[activeProfileName])) {
-      profiles[activeProfileName] = {
-        ...profiles[activeProfileName],
-        ...this.createDefaultProfileSettings()
+    const existing = await findKickAssemblerBuildConfigurationPath(workspaceRootPath);
+    const configPath = existing ?? path.join(workspaceRootPath, '.theia', 'tasks.json');
+    let text = existing ? await readFile(configPath, 'utf8') : '{"version":"2.0.0","tasks":[]}';
+    let configuration = parseKickAssemblerTasks(text, configPath);
+    const requested = options.profileName?.trim();
+    const createProfile = requested && !configuration.profiles?.[requested];
+    if (createProfile) {
+      const task = {
+        type: 'commodore-kickassembler-build', task: 'build', profileName: requested,
+        label: `Build workspace (${requested})`, group: 'build'
       };
-      changed = true;
+      text = applyEdits(text, modify(text, ['tasks', -1], task, {
+        formattingOptions: { tabSize: 2, insertSpaces: true }
+      }));
+      configuration = parseKickAssemblerTasks(text, configPath);
+      await mkdir(path.dirname(configPath), { recursive: true });
+      await writeFile(configPath, text, 'utf8');
     }
-
-    if (!configuration.defaultProfile || options.setActiveProfile) {
-      configuration.defaultProfile = activeProfileName;
-      changed = true;
-    }
-
-    const programs = configuration.programs ?? [];
-    configuration.programs = programs;
-    if (programs.length === 0) {
-      const detectedPrograms = await this.detectWorkspacePrograms(
-        workspaceRootPath,
-        changedPath,
-        configuration,
-        activeProfileName
-      );
-      if (detectedPrograms.length > 0) {
-        configuration.programs = detectedPrograms;
-        changed = true;
-      }
-    }
-
-    if (options.programNames && options.programNames.length > 0) {
-      const currentProgramNames = new Set(
-        (configuration.programs ?? []).map((program) =>
-          buildProgramConfigName(workspaceRootPath, program)
-        )
-      );
-
-      for (const programName of options.programNames) {
-        if (currentProgramNames.has(programName)) {
-          continue;
-        }
-
-        const createdProgram = await this.createFallbackProgramConfiguration(
-          workspaceRootPath,
-          programName,
-          changedPath,
-          activeProfileName
-        );
-        const mutablePrograms: KickAssemblerProgramConfiguration[] =
-          configuration.programs ?? [];
-        mutablePrograms.push(createdProgram);
-        configuration.programs = mutablePrograms;
-        currentProgramNames.add(programName);
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      await this.writeMutableBuildConfiguration(loaded.configPath, configuration);
-    }
-
+    if (requested) this.activeProfiles.set(workspaceRootPath, requested);
+    const active = this.activeProfiles.get(workspaceRootPath);
+    if (active && !configuration.profiles?.[active]) this.activeProfiles.delete(workspaceRootPath);
     return this.toWorkspaceBuildConfigurationSummary(
-      workspaceRootPath,
-      loaded.configPath,
-      configuration,
-      loaded.created,
-      activeProfileName,
-      changedPath
+      workspaceRootPath, configPath, configuration, !existing && !!createProfile,
+      this.activeProfiles.get(workspaceRootPath) ?? configuration.defaultProfile ?? 'debug', changedPath
     );
-  }
-
-  private async readMutableBuildConfiguration(
-    workspaceRootPath: string
-  ): Promise<{
-    configPath: string;
-    configuration: MutableKickAssemblerBuildConfiguration;
-    created: boolean;
-  }> {
-    const configPath =
-      (await findKickAssemblerBuildConfigurationPath(workspaceRootPath)) ??
-      path.join(workspaceRootPath, DEFAULT_BUILD_CONFIG_FILE);
-
-    if (!(await pathExists(configPath))) {
-      return {
-        configPath,
-        configuration: {},
-        created: true
-      };
-    }
-
-    return {
-      configPath,
-      configuration: toMutableBuildConfiguration(
-        parseKickAssemblerBuildConfiguration(
-          await readFile(configPath, 'utf8'),
-          configPath
-        )
-      ),
-      created: false
-    };
-  }
-
-  private async writeMutableBuildConfiguration(
-    configPath: string,
-    configuration: MutableKickAssemblerBuildConfiguration
-  ): Promise<void> {
-    await mkdir(path.dirname(configPath), { recursive: true });
-    await writeFile(configPath, `${JSON.stringify(configuration, null, 2)}\n`);
-  }
-
-  private async detectWorkspacePrograms(
-    workspaceRootPath: string,
-    changedPath: string | undefined,
-    configuration: MutableKickAssemblerBuildConfiguration,
-    activeProfileName: string
-  ): Promise<KickAssemblerProgramConfiguration[]> {
-    const planningConfiguration = resolveKickAssemblerBuildConfiguration(
-      workspaceRootPath,
-      {
-        ...configuration,
-        programs: []
-      },
-      {
-        defaultKickAssemblerJar: getBundledKickAssemblerJarPath(),
-        environment: await this.getBuildEnvironment(
-          pathToDocumentUri(workspaceRootPath)
-        ),
-        profileName: activeProfileName
-      }
-    );
-    const plan = await this.planner.planWorkspaceBuild(
-      workspaceRootPath,
-      changedPath,
-      {
-        configuration: planningConfiguration,
-        profileName: activeProfileName
-      }
-    );
-    const detectedPrograms =
-      plan.affectedPrograms.length > 0 ? plan.affectedPrograms : plan.programs;
-
-    if (detectedPrograms.length > 0) {
-      return Promise.all(
-        detectedPrograms.map(async (program) =>
-          this.createProgramConfigurationFromBuildProgram(
-            workspaceRootPath,
-            program,
-            activeProfileName
-          )
-        )
-      );
-    }
-
-    if (changedPath && path.extname(changedPath).toLowerCase() === '.asm') {
-      return [
-        await this.createFallbackProgramConfiguration(
-          workspaceRootPath,
-          path.basename(changedPath, path.extname(changedPath)),
-          changedPath,
-          activeProfileName
-        )
-      ];
-    }
-
-    return [];
-  }
-
-  private async createProgramConfigurationFromBuildProgram(
-    workspaceRootPath: string,
-    program: KickAssemblerBuildProgram,
-    profileName: string
-  ): Promise<KickAssemblerProgramConfiguration> {
-    return {
-      name: program.name,
-      root: path.relative(workspaceRootPath, program.entryPath),
-      profile: profileName,
-      ...(program.machine ? { machine: program.machine } : {}),
-      runProgram: path.join(
-        DEFAULT_OUTPUT_FOLDER,
-        await this.inferProgramFileName(program.entryPath, program.name)
-      )
-    };
-  }
-
-  private async createFallbackProgramConfiguration(
-    workspaceRootPath: string,
-    programName: string,
-    changedPath: string | undefined,
-    profileName: string
-  ): Promise<KickAssemblerProgramConfiguration> {
-    const rootPath =
-      changedPath && path.extname(changedPath).toLowerCase() === '.asm'
-        ? changedPath
-        : path.join(workspaceRootPath, `${programName}.asm`);
-
-    return {
-      name: programName,
-      root: path.relative(workspaceRootPath, rootPath),
-      profile: profileName,
-      runProgram: path.join(
-        DEFAULT_OUTPUT_FOLDER,
-        await this.inferProgramFileName(rootPath, programName)
-      )
-    };
-  }
-
-  private createDefaultProfileSettings(): KickAssemblerBuildProfileConfiguration {
-    return {
-      javaRuntime: 'java',
-      javaArgs: [],
-      libraryRoots: ['library'],
-      outputFolder: DEFAULT_OUTPUT_FOLDER,
-      showMemory: true,
-      debug: false,
-      viceSymbols: true,
-      debugDump: true,
-      symbolFile: true,
-      assemblerArgs: [],
-      generatedAssets: []
-    };
   }
 
   private async inferProgramFileName(
@@ -747,7 +510,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
 
     return path.join(
       program.outputDirectoryPath,
-      await this.inferProgramFileName(program.entryPath, program.name)
+      await this.inferProgramFileName(program.entryPath, path.parse(program.entryPath).name)
     );
   }
 
@@ -806,7 +569,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
   private async toWorkspaceBuildConfigurationSummary(
     workspaceRootPath: string,
     configPath: string,
-    configuration: MutableKickAssemblerBuildConfiguration,
+    configuration: KickAssemblerBuildConfiguration,
     created: boolean,
     activeProfileName: string,
     changedPath: string | undefined
@@ -833,11 +596,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
         profileName: activeProfileName
       }
     );
-    const configuredEntryPaths = new Set(
-      (configuration.programs ?? []).map((program) =>
-        buildProgramConfigRootPath(workspaceRootPath, program)
-      )
-    );
+    const tasksByProgram = new Map(configuration.programs?.map(program => [program.name, program.taskIdentity]));
     const programsByName = new Map(
       plan.programs.map((program) => [program.name, program])
     );
@@ -849,7 +608,8 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
         runProgramUri: pathToDocumentUri(
           await this.resolveRunProgramPath(program)
         ),
-        isConfigured: configuredEntryPaths.has(program.entryPath),
+        taskIdentity: tasksByProgram.get(program.name),
+        isConfigured: tasksByProgram.has(program.name),
         machine: formatMachineConfiguration(program.machine),
         ...(program.machine ? { machineConfiguration: program.machine } : {}),
         ...(program.profileName ? { profileName: program.profileName } : {})
@@ -882,6 +642,7 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
       configUri: pathToDocumentUri(configPath),
       activeProfileName,
       profiles: profileNames.map((profileName) => ({
+        taskIdentity: profiles[profileName]?.taskIdentity,
         name: profileName,
         isActive: profileName === activeProfileName,
         isDefault: profileName === configuration.defaultProfile
@@ -927,21 +688,6 @@ export class KickAssemblerBuildServiceImpl implements KickAssemblerBuildService 
   }
 }
 
-function toMutableBuildConfiguration(
-  configuration: KickAssemblerBuildConfiguration
-): MutableKickAssemblerBuildConfiguration {
-  const mutable = { ...configuration } as MutableKickAssemblerBuildConfiguration;
-
-  if (configuration.profiles) {
-    mutable.profiles = { ...configuration.profiles };
-  }
-  if (configuration.programs) {
-    mutable.programs = configuration.programs.map((program) => ({ ...program }));
-  }
-
-  return mutable;
-}
-
 function formatMachineConfiguration(
   machine: CommodoreMachineLaunchConfiguration | undefined
 ): string {
@@ -956,32 +702,6 @@ function formatMachineConfiguration(
     parts.push(machine.viceArgs.join(' '));
   }
   return parts.join(' / ');
-}
-
-function buildProgramConfigName(
-  workspaceRootPath: string,
-  program: KickAssemblerProgramConfiguration
-): string {
-  if (program.name) {
-    return program.name;
-  }
-
-  const rootPath = buildProgramConfigRootPath(workspaceRootPath, program);
-  return path.basename(rootPath, path.extname(rootPath));
-}
-
-function buildProgramConfigRootPath(
-  workspaceRootPath: string,
-  program: KickAssemblerProgramConfiguration
-): string {
-  const root = program.root ?? `${program.name ?? FALLBACK_PROGRAM_NAME}.asm`;
-  return path.isAbsolute(root)
-    ? path.normalize(root)
-    : path.resolve(workspaceRootPath, root);
-}
-
-function isEmptySettings(settings: KickAssemblerBuildSettingsConfiguration): boolean {
-  return Object.keys(settings).length === 0;
 }
 
 function selectNamedRun(
@@ -1062,15 +782,6 @@ async function latestPathMtimeMs(candidate: string): Promise<number | undefined>
     return latest;
   } catch {
     return undefined;
-  }
-}
-
-async function pathExists(candidate: string): Promise<boolean> {
-  try {
-    await access(candidate);
-    return true;
-  } catch {
-    return false;
   }
 }
 
