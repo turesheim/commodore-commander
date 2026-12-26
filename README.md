@@ -75,7 +75,7 @@ the exported result compatible with PSID players such as VICE and VSID.
 
 Open a score and choose **Soundboard** in the SIDScore panel. Play a tune
 and trigger named effects with the pads or keys 1–9 while the panel has focus.
-Choose **SFX only** to audition effects without music. Try tune 10 in
+Choose **SFX only** to audition effects without music. Try tune 5 in
 [Ricochet](example-workspace/music/games/Ricochet.sidscore) to hear how
 effects share three voices with a looping tune.
 
