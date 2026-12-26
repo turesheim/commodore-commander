@@ -288,7 +288,7 @@ export class SidScoreRuntimeServiceImpl
         : await readFile(sidScorePath, 'utf8');
     const outputPath = request.outputUri
       ? fileURLToPath(request.outputUri)
-      : withExtension(sidScorePath, `.${request.format}`);
+      : withExtension(sidScorePath, request.format === 'module' ? '.module.asm' : `.${request.format}`);
 
     await this.ensureConnected(request.javaCommand);
     const requestId = this.nextRequestId(request.requestId);
@@ -1940,6 +1940,8 @@ function exportFormatName(value: number): SidScoreExportFormat {
       return 'wav';
     case 4:
       return 'sid';
+    case 5:
+      return 'module';
     default:
       throw new Error(`Unsupported SIDScore export format id: ${value}`);
   }
@@ -1966,6 +1968,8 @@ function toExportFormatId(format: SidScoreExportFormat): number {
       return 3;
     case 'sid':
       return 4;
+    case 'module':
+      return 5;
   }
 }
 

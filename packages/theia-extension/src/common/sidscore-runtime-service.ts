@@ -37,7 +37,7 @@ export interface SidScorePlayResult {
   cwd: string;
 }
 
-export type SidScoreExportFormat = 'asm' | 'prg' | 'sid' | 'wav';
+export type SidScoreExportFormat = 'asm' | 'module' | 'prg' | 'sid' | 'wav';
 
 export interface SidScoreExportRequest {
   resourceUri: string;
