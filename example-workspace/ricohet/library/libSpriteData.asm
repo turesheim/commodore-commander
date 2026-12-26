@@ -44,7 +44,8 @@ Static:
     .byte $74, $2f, $00, $00, $00, $00, $00, $00 // Ball 1
     .byte $48, $2f, $00, $00, $00, $00, $00, $00 // Ball 2
     .byte $60, $2f, $00, $00, $00, $00, $00, $00 // Ball 3
-    .fill 8*4, 0
+    .byte $90, $2f, $00, $00, $00, $00, $00, $00 // Ball 4 (demo only)
+    .fill 8*3, 0
 }
 
 
@@ -69,7 +70,7 @@ BackupMem:
 .const MaxHorizontalVelocity = $70
 .const MaxVerticalVelocity   = $70
 
-// Index the eight-byte records in constant time, including for ball three.
+// Index the eight-byte records in constant time, regardless of ball count.
 // Preserve flags (especially carry), A on stores, and Y for VIC register access.
 spriteOffsets:
     .fill SpriteDataSize / spritelen, i * spritelen
@@ -88,10 +89,10 @@ spriteOffsets:
     php
     ldx SpriteIndex
     .if (field == xv || field == yv) {
-        // Only sprites 1–3 are balls. The paddle is positioned directly.
+        // Sprites 1–4 are balls. The paddle is positioned directly.
         cpx #1
         bcc !+
-        cpx #4
+        cpx #DemoBallCount+1
         bcs !+
         cmp #0                  // Clamp routines test the sign of A
         .if (field == xv) {

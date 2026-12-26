@@ -598,6 +598,23 @@ reset_sprite_data:
 rts
 
 ball_lost:
+    lda mode
+    cmp #MODE_INTRO
+    bne lost_in_game
+    // Re-serve just the missed ball so the demo always has four in play.
+    ldx SpriteIndex
+    lda spriteOffsets,x
+    tax
+    ldy #spritelen
+!:
+    lda BackupMem,x
+    sta SpriteMem,x
+    inx
+    dey
+    bne !-
+    rts
+
+lost_in_game:
     jsr sfx_play_ball_lost
 
     lda #$00

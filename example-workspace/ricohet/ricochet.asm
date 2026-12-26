@@ -38,6 +38,9 @@ BallFramePtr:
 /*******************************************************************************
  GAMEPLAY CONSTANTS
 *******************************************************************************/
+.const DemoBallCount = 4
+.const DemoSpriteMask = %11011111 // Logo, four balls and paddle
+
 .const MODE_GAME  = $00     // Actually play the game
 .const MODE_INTRO = $01     // Show intro screen and demo mode
 .const MODE_END   = $02     // Game has just ended
@@ -157,7 +160,7 @@ bFireButtonPressed:
     .byte %00000000
 
 BallCount:
-    .byte 3
+    .byte DemoBallCount
 
 BrickCount:                 // The number of bricks left at this level
     .byte 0
@@ -202,7 +205,7 @@ initialize:
     lda #$00                    // Set the background color for the border
     sta EXTCOL
 
-    lda #%11001111              // Enable sprites
+    lda #DemoSpriteMask
     sta SPENA
 
     lda #%00111110              // Specify multicolor for the ball sprites
@@ -233,6 +236,8 @@ initialize:
     sta SP0COL+2
     lda #$06                    // Set sprite #3 -ball individual color
     sta SP0COL+3
+    lda #$07                    // Yellow for the fourth demo ball
+    sta SP0COL+4
 
     jsr paddle_disable_wide_silent // Ensure the paddle uses the default geometry
 
@@ -243,6 +248,7 @@ initialize:
     sta SPRITE0PTR+1            // Sprite #1 - ball #1
     sta SPRITE0PTR+2            // Sprite #2 - ball #2
     sta SPRITE0PTR+3            // Sprite #3 - ball #3
+    sta SPRITE0PTR+4            // Sprite #4 - demo only
 
 /*
     Itema Logo Sprites
@@ -397,10 +403,10 @@ finish_intro_sequence:
 
     lda #MODE_INTRO
     sta mode
-    lda #$03                    // The number of balls in demo mode
+    lda #DemoBallCount
     sta BallCount
     jsr reset_sprite_data
-    lda #%11001111              // Enable all the three balls
+    lda #DemoSpriteMask
     sta SPENA
 
     jsr gameUpdateHighScore
@@ -475,58 +481,22 @@ demo_input:
 
 demo_input_continue:
 
-    // figure out which ball is lowest
-    lda SpriteMem+8             // ball 1 - xl
-    sta SpriteMem               // paddle - xl
-
-    lda SpriteMem+9             // ball 1 - yl
-    clc
-    sbc SpriteMem+17            // ball 2 - yl
-    bcc ball_2_is_lower_than_ball_1
-
-    lda SpriteMem+9             // ball 1 - yl
-    clc
-    sbc SpriteMem+25            // ball 3 - yl
-    bcc ball_3_is_lower_than_ball_1
-
-    // if we reach here, ball 1 is lowest
-    lda SpriteMem+8             // ball 1 - xl
+    // Track the lowest ball. Prefer the higher sprite number on a tie.
+    ldy #spritelen
+    .for (var ball = 2; ball <= DemoBallCount; ball++) {
+        lda SpriteMem + ball*spritelen + yl
+        cmp SpriteMem + yl,y
+        bcc !+
+        ldy #ball*spritelen
+    !:
+    }
+    lda SpriteMem + xl,y
     sta SpriteMem
-    jmp end_ball_comparison
-
-    // determine whether ball 3 is lower than ball 2
-    ball_2_is_lower_than_ball_1:
-      lda SpriteMem+17          // ball 2 - yl
-      clc
-      sbc SpriteMem+25          // ball 3 - yl
-      bcc ball_3_is_lower_than_ball_2
-
-      // if we reach here, ball 2 is lowest
-      lda SpriteMem+16          // ball 2 - xl
-      sta SpriteMem
-      lda SpriteMem+17          // ball 2 - yl
-      jmp end_ball_comparison
-
-    // ball 3 is lowest
-    ball_3_is_lower_than_ball_1:
-      lda SpriteMem+24          // ball 3 - xl
-      sta SpriteMem
-      lda SpriteMem+25          // ball 3 - yl
-      jmp end_ball_comparison
-
-    // ball 3 is lowest
-    ball_3_is_lower_than_ball_2:
-      lda SpriteMem+24          // ball 3 - xl
-      sta SpriteMem
-      lda SpriteMem+25      // ball 3 - yl
-
-    end_ball_comparison:
-	    // Alternate between moving the ball to the left and to the right
-	    lda demoInputToggle
-	    beq demo_input_right
+    lda demoInputToggle
+    beq demo_input_right
 
     demo_input_left:
-        clc
+        sec
         lda SpriteMem
         sbc #PaddleAngleDemo
         sta SpriteMem
@@ -534,6 +504,7 @@ demo_input_continue:
         rts
 
     demo_input_right:
+        clc
         lda SpriteMem
         adc #PaddleAngleDemo
         sta SpriteMem

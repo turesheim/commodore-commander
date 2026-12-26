@@ -14,7 +14,7 @@ build tasks and launches live in that folder’s `.theia` directory.
 ## Run the demo
 
 1. Open [ricochet.asm](ricochet.asm). In **Run and Debug**, choose **Ricochet!**. Press **Ctrl+F5** to run or **F5** to debug. Both build first.
-2. Let the bitmap title run for about five seconds. Three animated balls
+2. Let the bitmap title run for about five seconds. Four animated balls
    and an automatic paddle take over. You can leave this running hands-free.
 3. To play, click **CAPTURE** in the Emulator view. Move the mouse to steer
    the paddle and press fire to start. Press **Esc** to release the mouse.
