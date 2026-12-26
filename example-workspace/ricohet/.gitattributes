@@ -1,0 +1,6 @@
+# Preserve the exact C64 byte streams even when Git converts text line endings.
+*.col binary
+*.scr binary
+*.64c binary
+*.spr binary
+*.koa binary
