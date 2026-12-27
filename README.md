@@ -410,6 +410,18 @@ through DAP memory writes without clearing screen RAM, and switches through the
 VIC-II, Sprites, Screen RAM, and CIA tabs so the README images can be refreshed
 after UI changes.
 
+## Showcase regression test
+
+Run `npm run test:showcase` to build the game and run two headless PAL sessions
+with bundled VICE. Set `VICE_X64SC` to an absolute executable path to use a
+local installation. No physical machine or audio output is required.
+
+The first session checks 2,000 frames for overlapping balls, late sprite writes
+and music calls outside 19,656 ± 6 emulated cycles. The second uses the monitor
+to invoke game routines and check level changes, power-ups, sprite enable bits,
+music selection and sound effect requests. These checks measure emulated timing
+and state. They cannot detect audible distortion or host audio latency.
+
 ## Theia UI E2E
 
 Run focused debugger UI automation with:

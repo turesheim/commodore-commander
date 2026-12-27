@@ -18,6 +18,7 @@
     "test:product-package": "node tools/smoke-test-product-package.mjs",
     "test:e2e:theia:ui": "node tools/run-theia-ui-e2e.mjs",
     "test:e2e:language:ui": "node tools/run-language-navigation-ui-e2e.mjs",
+    "test:showcase": "npm run kickass:build -- example-workspace --program ricochet && node tools/test-showcase-vice.mjs",
     "test:e2e:vice": "npm run test:e2e:vice --workspace @commodore-commander/debug-adapter",
     "vice:package": "make -C tools/vice-embed package",
     "vice:assets": "make -C tools/vice-embed assets",
