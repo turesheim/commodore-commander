@@ -48,6 +48,7 @@ export interface CommodoreScreenMetadata {
 }
 
 export interface CommodoreScreenCharacterSet {
+  source?: string;
   name: string;
   glyphs: string[];
 }
@@ -228,7 +229,10 @@ export function serializeScreenDocument(
 ): string {
   const normalized = normalizeScreenDocument(document);
   const { name: _name, ...metadata } = normalized.metadata;
-  return `${JSON.stringify({ ...normalized, metadata }, null, 2)}\n`;
+  const characterSet = normalized.characterSet.source
+    ? { source: normalized.characterSet.source }
+    : normalized.characterSet;
+  return `${JSON.stringify({ ...normalized, metadata, characterSet }, null, 2)}\n`;
 }
 
 export function normalizeScreenDocument(value: unknown): CommodoreScreenDocument {
@@ -290,6 +294,20 @@ export function normalizeScreenDocument(value: unknown): CommodoreScreenDocument
       (_, index) => normalizeScreenCell(cells[index], foreground)
     )
   };
+}
+
+export function linkScreenCharacterSet(
+  document: CommodoreScreenDocument, source: string, font: CommodoreCharacterSetDocument
+): CommodoreScreenDocument {
+  return {
+    ...document,
+    characterSet: { source, name: font.metadata.name, glyphs: [...font.glyphs] }
+  };
+}
+
+export function embedScreenCharacterSet(document: CommodoreScreenDocument): CommodoreScreenDocument {
+  const { name, glyphs } = document.characterSet;
+  return { ...document, characterSet: { name, glyphs } };
 }
 
 export function replaceScreenCharacterSet(
@@ -603,6 +621,7 @@ function normalizeScreenCharacterSet(
     : [];
 
   return {
+    ...(typeof object.source === 'string' && object.source ? { source: object.source } : {}),
     name: normalizeString(object.name, fallback.characterSet.name),
     glyphs: Array.from(
       { length: COMMODORE_CHARACTER_SET_GEOMETRY.glyphCount },

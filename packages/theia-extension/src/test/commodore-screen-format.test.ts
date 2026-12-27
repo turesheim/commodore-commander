@@ -8,7 +8,7 @@ import {
   applyScreenCodeSequence,
   applySeqScreenImport,
   createDefaultScreenDocument,
-  getScreenCell,
+  getScreenCell, linkScreenCharacterSet, embedScreenCharacterSet, parseScreenDocument, serializeScreenDocument,
   screenToSeqBytes,
   setScreenCell
 } from '../common/commodore-screen-format';
@@ -184,4 +184,22 @@ test('c64-upper-graphics template uses the upper/graphics ROM half', () => {
   assert.equal(characterSet.metadata.machine, 'c64');
   assert.equal(characterSet.glyphs[1], '183C667E66666600');
   assert.equal(characterSet.glyphs[65], '081C3E7F7F1C3E00');
+});
+
+test('a linked screen persists only its relative font path and embeds a detached snapshot', () => {
+  const screen = createDefaultScreenDocument();
+  const font = createCharacterSetDocumentFromTemplate('c64-upper-graphics');
+  const source = '../graphics/custom font.charset';
+  const linked = linkScreenCharacterSet(screen, source, font);
+  const saved = serializeScreenDocument(setScreenCell(linked, 0, 0, { character: 23 }));
+  assert.deepEqual(JSON.parse(saved).characterSet, { source });
+  const restored = parseScreenDocument(saved);
+  assert.equal(restored.characterSet.source, source);
+  font.glyphs[23] = 'ffffffffffffffff';
+  const refreshed = linkScreenCharacterSet(restored, source, font);
+  assert.deepEqual(refreshed.colors, screen.colors);
+  assert.equal(getScreenCell(refreshed, 0, 0)?.character, 23);
+  const detached = parseScreenDocument(serializeScreenDocument(embedScreenCharacterSet(refreshed)));
+  assert.equal(detached.characterSet.source, undefined);
+  assert.equal(detached.characterSet.glyphs[23], 'FFFFFFFFFFFFFFFF');
 });
