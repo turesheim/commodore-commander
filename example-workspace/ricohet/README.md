@@ -12,9 +12,8 @@ release an extra ball. You lose a life when the last ball falls.
 
 All ten levels include two more bonuses. Hit the yellow chevrons to **drill** through
 the next three ordinary bricks without bouncing. Hit the green **×2** brick
-to double the points for the next eight bricks. All balls share the two
-counters on the right. You can combine the bonuses, and both reset when
-the next level loads.
+to double the points for the next eight bricks. All balls share both bonuses.
+You can combine them, and both reset when the next level loads.
 
 Open the parent **example-workspace** folder in Commodore Commander. The
 build tasks and launches live in that folder’s `.theia` directory.

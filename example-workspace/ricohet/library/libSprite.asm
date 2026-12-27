@@ -901,28 +901,16 @@ rts
     // Both bonuses are shared by every ball until the next screen.
     drillHits: .byte 0
     doubleHits: .byte 0
-    show_drill:
-        lda drillHits
-        ora #$30
-        sta SCREENRAM+40*16+37
-        rts
-    show_double:
-        lda doubleHits
-        ora #$30
-        sta SCREENRAM+40*18+37
-        rts
 
     drill_brick:
         jsr clear_brick
         lda #3
         sta drillHits
-        jsr show_drill
         jmp bonus_cue
     double_brick:
         jsr clear_brick
         lda #8
         sta doubleHits
-        jsr show_double
     bonus_cue:
         jsr sfx_play_paddle_power
         jmp bounce_on_brick
@@ -983,7 +971,6 @@ rts
         lda drillHits
         beq bounce_on_brick
         dec drillHits
-        jsr show_drill
         jmp end_char
 
     bounce_on_brick:
@@ -1417,7 +1404,6 @@ brick_updates:
     lda doubleHits
     beq !single+
     dec doubleHits
-    jsr show_double
     jsr gameIncreaseScore
 !single:
     jsr gameUpdateScore

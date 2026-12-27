@@ -111,11 +111,15 @@ function verifyLevelBuffers(cwd) {
     ['dig-dug', 67, 116, 79], ['flowers', 48, 116, 87],
     ['pac-man', 101, 116, 79], ['three-balls', 55, 116, 79],
     ['invaders', 84, 20, 71, 128], ['ladybug', 81, 20, 87],
-    ['block-drop', 56, 20, 71], ['sky-girders', 50, 20, 71], ['star-swarm', 47, 20, 71]
+    ['block-drop', 56, 20, 71], ['sky-girders', 50, 20, 71], ['star-swarm', 84, 20, 71]
   ];
+  let introPanel;
   screens.forEach(([name, bricks, x, y, mask = 0], i) => {
     const { cells } = JSON.parse(readFileSync('example-workspace/ricohet/graphics/' + name + '.screen', 'utf8'));
+    const panel = cells.filter((_, index) => index >= 10 * 40 && index % 40 >= 25);
+    if (i === 0) introPanel = panel;
     if (i > 0) {
+      assert.deepEqual(panel, introPanel, name + ' changed the Itema panel');
       const field = cells.filter((_, index) => index % 40 < 25);
       for (const code of [0x8c, 0x8e]) {
         assert.ok(field.some(cell => cell.character === code), name + ' missing pickup ' + hex(code, 2));
@@ -268,7 +272,7 @@ function gameplay() {
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
   }
   assert.deepEqual(values(address('CurrentLevel')), transitions);
-  assert.deepEqual(values(address('BrickCount')), [67, 48, 101, 55, 84, 81, 56, 50, 47, 55, 67]);
+  assert.deepEqual(values(address('BrickCount')), [67, 48, 101, 55, 84, 81, 56, 50, 84, 55, 67]);
   assert.deepEqual(values(address('StartingXPosition')), [116]);
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
   assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 1, 2, 5, 4, 4, 1]);
@@ -452,8 +456,9 @@ function physics() {
     hit(0x80);
     expect('drill bounce on hit ' + i, first, i <= 3 ? 90 : 86, 111, i <= 3 ? 64 : -64);
   }
-  expect('drill counter expired', hex(0x400 + 40 * 16 + 37), 0x30);
-  expect('double counter expired', hex(0x400 + 40 * 18 + 37), 0x30);
+  expect('drill expired', address('drillHits'), 0);
+  expect('double expired', address('doubleHits'), 0);
+  expect('space below lives stays clear', hex(0x400 + 40 * 10 + 28), ...Array(9).fill(0x20));
   expect('eight doubled hits and three singles', address('wHudScore'), 0x19, 0);
   expect('only one brick consumed per hit', address('BrickCount'), 9);
   commands.push('quit');

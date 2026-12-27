@@ -1016,6 +1016,6 @@ level10_chars:
 .modify CCPack() {
 !raw:
     CCScreen("graphics/star-swarm.screen")
-    level_data(!raw-, 47, 20, 71)
+    level_data(!raw-, 84, 20, 71)
 }
 .if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"

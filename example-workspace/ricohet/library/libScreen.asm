@@ -176,7 +176,6 @@ continue_loop:
 
 
 // Count the left half of each breakable brick across the whole playfield.
-// The sidebar also uses brick glyphs to label the power-up counters.
 calculate_brick_count:
     lda #0
     sta BrickCount
