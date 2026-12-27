@@ -165,6 +165,11 @@ export class UltimateServiceImpl implements UltimateService {
     return supported((await this.#client(host)).runCrt(bytes, filename));
   }
 
+  async runDisk(host: string, resourceUri: string, drive: UltimateDrive): Promise<void> {
+    const { bytes, filename } = await localFile(resourceUri, '.d64');
+    await (await this.#client(host)).runDisk(drive, bytes, filename);
+  }
+
   async runPrg(host: string, resourceUri: string): Promise<void> {
     const { bytes, filename } = await localFile(resourceUri, '.prg');
     await (await this.#client(host)).runPrg(bytes, filename);

@@ -1,4 +1,4 @@
-# CCScreen, CCCharset, CCSprite and CCBitmap for Kick Assembler
+# CCScreen, CCCharset, CCSprite, CCBitmap and CCPack for Kick Assembler
 
 The IDE ships the compiled plugin in
 `packages/theia-extension/assets/kickassembler/cc-screen.jar`. It works
@@ -14,3 +14,5 @@ includes Gson and its Apache 2.0 license. Assembly requires no downloads.
 
 For standalone assembly, put KickAss.jar and cc-screen.jar on the Java
 classpath and run `kickass.KickAssembler`.
+
+The [CCPack modifier](../../bundled-docs/screen-editor-format.md#pack-a-screen) compresses a contiguous block at assembly time. The example workspace includes a [6502 decoder](../../example-workspace/ricohet/library/level-loader.asm).

@@ -67,7 +67,7 @@ export class UltimateWidget extends ReactWidget {
     const session = this.ultimate.session(device.host);
     const status = session.busy ? 'Working…' : session.error ? 'Unavailable' :
       session.current ? 'Connected' : session.info ? 'Stale' : 'Not checked';
-    const last = session.lastPrg && new URI(session.lastPrg);
+    const last = session.lastProgram && new URI(session.lastProgram);
     return <section key={device.id} style={{ borderBottom: '1px solid var(--theia-panel-border)', paddingBottom: 14, marginBottom: 14 }}>
       <strong>{device.name}</strong> · {device.host}
       <div aria-live="polite">{status} {session.checkedAt && `· Checked ${new Date(session.checkedAt).toLocaleTimeString()}`}</div>
@@ -75,10 +75,10 @@ export class UltimateWidget extends ReactWidget {
       {session.error && <div role="alert" style={{ color: 'var(--theia-errorForeground)' }}>{session.error}</div>}
       <button className="theia-button secondary" disabled={session.busy}
         onClick={() => session.refresh().catch(() => this.update())}>Refresh</button>
-      <p title={last ? last.path.toString() : undefined}>Last accepted PRG · {last ? last.path.base : 'None this session'}</p>
+      <p title={last ? last.path.toString() : undefined}>Last accepted program · {last ? last.path.base : 'None this session'}</p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
         <button className="theia-button" disabled={!last || session.busy}
-          onClick={() => last && this.rerun(device, last)}>Run last PRG…</button>
+          onClick={() => last && this.rerun(device, last)}>Run last program…</button>
         <button className="theia-button secondary" disabled={session.busy || session.unsupported.has('cartridge')}
           onClick={() => this.chooseCartridge(device)}>Run cartridge…</button>
         {(['pause', 'resume', 'reset', 'reboot'] as const).map(command =>
@@ -105,12 +105,12 @@ export class UltimateWidget extends ReactWidget {
 
   private async rerun(device: UltimateProfile, uri: URI): Promise<void> {
     if (!await this.files.exists(uri)) {
-      this.problem = `${uri.path.base} is no longer available. Build or select a PRG again.`;
+      this.problem = `${uri.path.base} is no longer available. Build or select a program again.`;
       this.update();
       return;
     }
     this.problem = undefined;
-    await this.ultimate.runPrg(uri, device.id);
+    await this.ultimate.runProgram(uri, device.id);
   }
 }
 

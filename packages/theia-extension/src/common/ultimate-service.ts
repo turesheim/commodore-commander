@@ -28,5 +28,6 @@ export interface UltimateService {
   /** False means the device explicitly reported an unsupported endpoint. */
   machine(host: string, command: MachineCommand): Promise<boolean>;
   runCrt(host: string, resourceUri: string): Promise<boolean>;
+  runDisk(host: string, resourceUri: string, drive: UltimateDrive): Promise<void>;
   runPrg(host: string, resourceUri: string): Promise<void>;
 }

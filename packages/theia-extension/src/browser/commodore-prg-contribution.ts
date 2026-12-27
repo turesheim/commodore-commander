@@ -66,7 +66,7 @@ export class CommodorePrgContribution
   implements CommandContribution, MenuContribution, OpenHandler, ResourceResolver
 {
   readonly id = 'commodore-prg-opener';
-  readonly label = 'Commodore PRG';
+  readonly label = 'Commodore program or disk';
   readonly iconClass = 'codicon codicon-file-binary';
 
   @inject(UltimateContribution)
@@ -91,7 +91,7 @@ export class CommodorePrgContribution
   protected readonly selectionService!: SelectionService;
 
   canHandle(uri: URI, _options?: OpenerOptions): number {
-    return isPrgUri(uri) ? defaultHandlerPriority + 10 : 0;
+    return isLaunchableUri(uri) ? defaultHandlerPriority + 10 : 0;
   }
 
   async open(uri: URI, _options?: OpenerOptions): Promise<object | undefined> {
@@ -121,7 +121,7 @@ export class CommodorePrgContribution
     commands.registerCommand(CommodorePrgCommands.ULTIMATE, {
       execute: (resource?: unknown) => {
         const uri = this.getPrgResource(resource);
-        return uri && this.ultimate.runPrg(uri);
+        return uri && this.ultimate.runProgram(uri);
       },
       isEnabled: (resource?: unknown) => Boolean(this.getPrgResource(resource)),
       isVisible: (resource?: unknown) => Boolean(this.getPrgResource(resource))
@@ -133,8 +133,8 @@ export class CommodorePrgContribution
     });
     commands.registerCommand(CommodorePrgCommands.DISASSEMBLE, {
       execute: (resource?: unknown) => this.disassemblePrg(resource),
-      isEnabled: (resource?: unknown) => Boolean(this.getPrgResource(resource)),
-      isVisible: (resource?: unknown) => Boolean(this.getPrgResource(resource))
+      isEnabled: (resource?: unknown) => this.getPrgResource(resource)?.path.ext.toLowerCase() === '.prg',
+      isVisible: (resource?: unknown) => this.getPrgResource(resource)?.path.ext.toLowerCase() === '.prg'
     });
   }
 
@@ -165,7 +165,7 @@ export class CommodorePrgContribution
   }
 
   protected async offerPrgActions(uri: URI): Promise<object | undefined> {
-    if (!isPrgUri(uri)) {
+    if (!isLaunchableUri(uri)) {
       return undefined;
     }
 
@@ -184,13 +184,15 @@ export class CommodorePrgContribution
         label: CommodorePrgCommands.DEBUG.label!,
         description: 'Start a debug session',
         value: 'debug'
-      },
-      {
+      }
+    ];
+    if (uri.path.ext.toLowerCase() === '.prg') {
+      picks.push({
         label: CommodorePrgCommands.DISASSEMBLE.label!,
         description: 'Open 6502 disassembly in an editor',
         value: 'disassemble'
-      }
-    ];
+      });
+    }
     const selected = await this.quickInputService.pick(picks, {
       placeHolder: `Open ${uri.path.base}`,
       activeItem: picks[0]
@@ -201,7 +203,7 @@ export class CommodorePrgContribution
         await this.startPrg(uri, true);
         return undefined;
       case 'ultimate':
-        await this.ultimate.runPrg(uri);
+        await this.ultimate.runProgram(uri);
         return undefined;
       case 'debug':
         await this.startPrg(uri, false);
@@ -216,7 +218,7 @@ export class CommodorePrgContribution
   protected async runPrg(resource?: unknown): Promise<void> {
     const uri = this.getPrgResource(resource);
     if (!uri) {
-      this.messageService.warn('Select a .prg file before running.');
+      this.messageService.warn('Select a .prg or .d64 file before running.');
       return;
     }
     await this.startPrg(uri, true);
@@ -225,7 +227,7 @@ export class CommodorePrgContribution
   protected async debugPrg(resource?: unknown): Promise<void> {
     const uri = this.getPrgResource(resource);
     if (!uri) {
-      this.messageService.warn('Select a .prg file before debugging.');
+      this.messageService.warn('Select a .prg or .d64 file before debugging.');
       return;
     }
     await this.startPrg(uri, false);
@@ -233,7 +235,7 @@ export class CommodorePrgContribution
 
   protected async disassemblePrg(resource?: unknown): Promise<object | undefined> {
     const uri = this.getPrgResource(resource);
-    if (!uri) {
+    if (uri?.path.ext.toLowerCase() !== '.prg') {
       this.messageService.warn('Select a .prg file before disassembling.');
       return undefined;
     }
@@ -264,7 +266,7 @@ export class CommodorePrgContribution
       UriSelection.getUri(this.selectionService.selection) ??
       this.editorManager.currentEditor?.editor.uri;
 
-    return uri && isPrgUri(uri) ? uri : undefined;
+    return uri && isLaunchableUri(uri) ? uri : undefined;
   }
 }
 
@@ -308,8 +310,8 @@ function sanitizeDisassemblyBaseName(baseName: string): string {
   return normalized.length > 0 ? normalized : 'program.prg';
 }
 
-function isPrgUri(uri: URI): boolean {
-  return uri.scheme === 'file' && uri.path.ext.toLowerCase() === '.prg';
+function isLaunchableUri(uri: URI): boolean {
+  return uri.scheme === 'file' && ['.prg', '.d64'].includes(uri.path.ext.toLowerCase());
 }
 
 function toUri(resource: unknown): URI | undefined {

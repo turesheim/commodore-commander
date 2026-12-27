@@ -6,7 +6,7 @@ import {
 import { TaskService } from '@theia/task/lib/browser/task-service';
 import { NavigatorContextMenu } from '@theia/navigator/lib/browser/navigator-contribution';
 import { UltimateContribution } from './ultimate-contribution';
-import { buildFreshPrg, selectUltimateProgram, ULTIMATE_TYPE } from '../common/ultimate-launch';
+import { buildFreshProgram, selectUltimateProgram, ULTIMATE_TYPE } from '../common/ultimate-launch';
 import { ApplicationShell } from '@theia/core/lib/browser';
 import {
   CommandContribution,
@@ -165,14 +165,14 @@ export class CommodoreViceLaunchConfigurationContribution
         throw new Error('The selected program targets a different machine.');
       }
       const output = new URI(program.runProgramUri);
-      if (output.scheme !== 'file' || output.path.ext.toLowerCase() !== '.prg') {
-        throw new Error('The selected program needs a local PRG output.');
+      if (output.scheme !== 'file' || !['.prg', '.d64'].includes(output.path.ext.toLowerCase())) {
+        throw new Error('The selected program needs a local PRG or D64 output.');
       }
       const revision = async () => {
         if (!await this.fileService.exists(output)) return undefined;
         return (await this.fileService.resolve(output, { resolveMetadata: true })).etag;
       };
-      await this.ultimate.runPrg(output, config?.device, () => buildFreshPrg(revision, async () => {
+      await this.ultimate.runProgram(output, config?.device, () => buildFreshProgram(revision, async () => {
         if (config?.preLaunchTask !== undefined) {
           const task = await this.tasks.runWorkspaceTask(this.tasks.startUserAction(), workspaceRootUri, config.preLaunchTask);
           return !!task && await this.tasks.getExitCode(task.taskId) === 0;
@@ -233,7 +233,7 @@ export class CommodoreViceLaunchConfigurationContribution
 
   async startProgram(programUri: URI, noDebug: boolean): Promise<void> {
     if (programUri.scheme !== 'file') {
-      throw new Error('The emulator can only launch local PRG files.');
+      throw new Error('The emulator can only launch local programs.');
     }
 
     const workspaceRootUri = this.workspaceService.getWorkspaceRootUri(programUri);
