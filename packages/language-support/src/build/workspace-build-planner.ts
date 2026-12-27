@@ -19,8 +19,8 @@ import {
 
 import { DEFAULT_KICK_ASSEMBLER_EXCLUDED_DIRECTORY_NAMES } from '../project/kick-assembler-source-discovery.ts';
 
-const SCREEN_PLUGIN = /^\s*\.plugin\s+"net\.resheim\.cc\.kickass\.CCScreen"/u;
-const SCREEN_CALL = /^\s*:?CCScreen\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*[,)]/u;
+const GRAPHICS_PLUGIN = /^\s*\.plugin\s+"net\.resheim\.cc\.kickass\.CC(?:Screen|Charset)"/u;
+const GRAPHICS_CALL = /^\s*:?CC(?:Screen|Charset)\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*[,)]/u;
 const SID_SCORE_DIRECTIVE = /^\s*\/\/\s*@sidscore\b/iu;
 const SID_SCORE_MACRO = /^\s*SIDScore\s*\(/u;
 const SID_SCORE_CALL = /^\s*SIDScore\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*,\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*,\s*(\$[0-9a-fA-F]+|[0-9]+)\s*\)\s*(?:\/\/.*)?$/u;
@@ -63,7 +63,7 @@ export interface KickAssemblerBuildProgram {
   symbolFileDirectoryPath?: string;
   assemblerArgs: readonly string[];
   generatedAssetPaths: readonly string[];
-  usesScreenPlugin?: boolean;
+  usesGraphicsPlugin?: boolean;
   sidScoreModules: readonly ResolvedKickAssemblerSidScoreModuleConfiguration[];
   runProgramPath?: string;
 }
@@ -284,7 +284,7 @@ export class KickAssemblerWorkspaceBuildPlanner {
     dependencyPaths: readonly string[]
   ): Promise<KickAssemblerBuildProgram> {
     const configuredModules = settings.sidScoreModules ?? [];
-    const { declarations, screens, usesScreenPlugin } = await collectPluginDeclarations([
+    const { declarations, graphicsPaths, usesGraphicsPlugin } = await collectPluginDeclarations([
       settings.entryPath,
       ...dependencyPaths
     ]);
@@ -295,12 +295,12 @@ export class KickAssemblerWorkspaceBuildPlanner {
       sidScoreModules,
       generatedAssetPaths: [...new Set([
         ...settings.generatedAssetPaths,
-        ...screens,
+        ...graphicsPaths,
         ...sidScoreModules.map((module) => module.sourcePath),
         ...sidScoreImportPaths
       ])]
     }, dependencyPaths);
-    if (usesScreenPlugin) program.usesScreenPlugin = true;
+    if (usesGraphicsPlugin) program.usesGraphicsPlugin = true;
     return program;
   }
 
@@ -368,8 +368,8 @@ export class KickAssemblerWorkspaceBuildPlanner {
 async function collectPluginDeclarations(
   assemblyPaths: readonly string[]
 ) {
-  let usesScreenPlugin = false;
-  const screens = new Set<string>();
+  let usesGraphicsPlugin = false;
+  const graphicsPaths = new Set<string>();
   const declarations: SidScoreModuleDeclaration[] = [];
   for (const assemblyPath of new Set(assemblyPaths)) {
     let source: string;
@@ -395,11 +395,11 @@ async function collectPluginDeclarations(
       } else if (/^\s*#endif\b/iu.test(line)) {
         conditionalDepth = Math.max(0, conditionalDepth - 1);
       }
-      if (SCREEN_PLUGIN.test(line)) usesScreenPlugin = true;
-      const screen = SCREEN_CALL.exec(line);
-      if (screen) {
-        const filename = screen[1]!.replace(/\\(["\\])/gu, '$1');
-        screens.add(path.resolve(path.dirname(assemblyPath), filename));
+      if (GRAPHICS_PLUGIN.test(line)) usesGraphicsPlugin = true;
+      const asset = GRAPHICS_CALL.exec(line);
+      if (asset) {
+        const filename = asset[1]!.replace(/\\(["\\])/gu, '$1');
+        graphicsPaths.add(path.resolve(path.dirname(assemblyPath), filename));
       }
       const macro = SID_SCORE_MACRO.test(line);
       if (!macro && !SID_SCORE_DIRECTIVE.test(line)) {
@@ -439,7 +439,7 @@ async function collectPluginDeclarations(
       });
     }
   }
-  return { declarations, screens, usesScreenPlugin };
+  return { declarations, graphicsPaths, usesGraphicsPlugin };
 }
 
 function endsInsideAsmBlockComment(line: string, startedInside: boolean): boolean {
@@ -630,7 +630,7 @@ function selectAffectedPrograms(
   if (affectedPrograms.length > 0) {
     return affectedPrograms;
   }
-  return ['.sidscore', '.screen'].includes(path.extname(changedPath).toLowerCase()) ? [] : programs;
+  return ['.sidscore', '.screen', '.charset'].includes(path.extname(changedPath).toLowerCase()) ? [] : programs;
 }
 
 function selectNamedPrograms(

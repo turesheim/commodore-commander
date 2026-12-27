@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: EPL-2.0
 package net.resheim.cc.kickass;
 
-import com.google.gson.JsonElement;
+import static net.resheim.cc.kickass.AssetDocument.number;
+
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.Strictness;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import kickass.plugins.interf.general.IEngine;
 import kickass.plugins.interf.general.IValue;
@@ -50,18 +46,7 @@ public final class CCScreen implements IMacro {
   }
 
   private static byte[] readScreen(Path path, String part, int mask) throws IOException {
-    JsonObject screen;
-    try (JsonReader reader = new JsonReader(Files.newBufferedReader(path))) {
-      reader.setStrictness(Strictness.STRICT);
-      screen = JsonParser.parseReader(reader).getAsJsonObject();
-      if (reader.peek() != JsonToken.END_DOCUMENT) {
-        throw new IllegalArgumentException("unexpected content after screen");
-      }
-    }
-    if (!screen.has("format") || !"commodore-commander.screen".equals(screen.get("format").getAsString())) {
-      throw new IllegalArgumentException("expected commodore-commander.screen version 1");
-    }
-    number(screen, "version", 1, 1);
+    JsonObject screen = AssetDocument.read(path, "commodore-commander.screen");
     if (!screen.has("geometry") || !screen.has("cells")) {
       throw new IllegalArgumentException("missing geometry or cells");
     }
@@ -80,14 +65,5 @@ public final class CCScreen implements IMacro {
       if (colors) bytes[(codes ? size : 0) + i] = (byte) (number(cell, "color", 0, 15) | mask);
     }
     return bytes;
-  }
-
-  private static int number(JsonObject object, String field, int min, int max) {
-    JsonElement value = object.get(field);
-    if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
-      int n = value.getAsBigDecimal().intValueExact();
-      if (n >= min && n <= max) return n;
-    }
-    throw new IllegalArgumentException("expected " + field + " in " + min + ".." + max);
   }
 }
