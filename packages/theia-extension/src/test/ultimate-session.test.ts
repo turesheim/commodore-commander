@@ -46,14 +46,14 @@ test('offline, cancellation and unsupported actions do not replay on device refr
   t.after(() => rm(folder, { recursive: true, force: true }));
   const file = join(folder, 'demo.prg');
   await writeFile(file, Buffer.from([1, 8, 96]));
-  await session.runPrg(pathToFileURL(file).href);
+  await session.runProgram(pathToFileURL(file).href);
   offline = true;
   await assert.rejects(session.refresh(), /Cannot reach/);
   assert.equal(session.current, false);
   assert.equal(session.info?.firmware, '3.14');
   await assert.rejects(session.control('reset', yes), /Refresh/);
-  await assert.rejects(session.runPrg('file:///missing.prg'), /ENOENT/);
-  assert.equal(session.lastPrg, pathToFileURL(file).href);
+  await assert.rejects(session.runProgram('file:///missing.prg'), /ENOENT/);
+  assert.equal(session.lastProgram, pathToFileURL(file).href);
   offline = false;
   firmware = '3.15';
   await session.refresh();

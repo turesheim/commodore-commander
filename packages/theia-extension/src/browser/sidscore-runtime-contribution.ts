@@ -611,7 +611,7 @@ export class SidScoreRuntimeContribution
   protected async runScore(uri?: URI): Promise<void> {
     if (!uri || this.exportInProgress) return;
     const output = toSidScoreExportOutputUri(uri, 'prg');
-    await this.ultimate.runPrg(output, undefined, async () => {
+    await this.ultimate.runProgram(output, undefined, async () => {
       if (this.exportInProgress) throw new Error('Another export is already in progress.');
       const result = await this.writeScore('prg', uri);
       if (result.format !== 'prg' || new URI(result.outputUri).toString() !== output.toString() ||

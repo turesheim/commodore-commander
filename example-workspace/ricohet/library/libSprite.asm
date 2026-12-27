@@ -413,6 +413,15 @@ ball_lost:
     lda mode
     cmp #MODE_INTRO
     bne lost_in_game
+    // A lone level ball returns to its normal drop point.
+    lda BallCount
+    cmp #1
+    bne !+
+    jsr reset_level_ball
+    lda #1
+    sta spriteRemoved
+    rts
+!:
     // Re-serve just the missed ball without interrupting the others.
     ldx SpriteIndex
     lda spriteOffsets,x
@@ -477,13 +486,7 @@ play_ending:
     jsr Score.init
     jsr gameUpdateHighScore
 reset_game_not_finished:
-    jsr reset_sprite_data
-    // But override the ball #1 position as this has been set by the level
-    // designer.
-    lda StartingXPosition
-    sta SpriteMem+8
-    lda StartingYPosition
-    sta SpriteMem+9
+    jsr reset_level_ball
     // Cue the player before the next launch, unless the game just ended
     lda wHudLives
     beq @skip_ready_text
@@ -895,6 +898,35 @@ rts
         jsr activate_paddle_magnet
         jmp bounce_on_brick
 
+    // Both bonuses are shared by every ball until the next screen.
+    drillHits: .byte 0
+    doubleHits: .byte 0
+    show_drill:
+        lda drillHits
+        ora #$30
+        sta SCREENRAM+40*16+37
+        rts
+    show_double:
+        lda doubleHits
+        ora #$30
+        sta SCREENRAM+40*18+37
+        rts
+
+    drill_brick:
+        jsr clear_brick
+        lda #3
+        sta drillHits
+        jsr show_drill
+        jmp bonus_cue
+    double_brick:
+        jsr clear_brick
+        lda #8
+        sta doubleHits
+        jsr show_double
+    bonus_cue:
+        jsr sfx_play_paddle_power
+        jmp bounce_on_brick
+
     /*
         The character under the sprite has the PETSCII code 128 or higher which
         means it is a game piece. So we detect exactly which and act
@@ -907,11 +939,15 @@ rts
 
         // Power-up that adds speed to the left
         cmp #$e0
-        beq speed_left
+        bne !+
+        jmp speed_left
+!:
 
         // Power-up that adds speed to the right
         cmp #$e1
-        beq speed_right
+        bne !+
+        jmp speed_right
+!:
 
         // Power-up that adds speed downwards
         cmp #$e2
@@ -933,13 +969,22 @@ rts
         beq expand_paddle_brick
         cmp #$8a
         beq paddle_magnet_brick
+        cmp #$8c
+        beq drill_brick
+        cmp #$8e
+        beq double_brick
 
         // Power-ups have their own cues. Ordinary bricks only click
         // when the point didn't already earn an extra life.
         jsr clear_brick
-        bcs bounce_on_brick
+        bcs !skip+
         jsr sfx_play_brick_score
-        jmp bounce_on_brick
+!skip:
+        lda drillHits
+        beq bounce_on_brick
+        dec drillHits
+        jsr show_drill
+        jmp end_char
 
     bounce_on_brick:
         ldx SpriteIndex
@@ -1150,7 +1195,11 @@ resolve_demo_move:
     lda spriteOffsets,x
     tax
     stx ballCollisionOffset
-    ldy #DemoBallCount*spritelen
+    ldy BallCount
+    cpy #2
+    bcc !done+
+    lda spriteOffsets,y
+    tay
 demo_test_ball:
     tya
     cmp ballCollisionOffset
@@ -1165,6 +1214,7 @@ demo_next_ball:
     sbc #spritelen
     tay
     bne demo_test_ball
+!done:
     rts
 
 demo_bounce:
@@ -1309,6 +1359,21 @@ launch_resting_ball:
     end_launch_ball:
 rts
 
+#import "level-loader.asm"
+
+// Gameplay and automatic level previews share the same serve.
+reset_level_ball:
+    lda #1
+    sta BallCount
+    lda #%11000011
+    sta SPENA
+    jsr reset_sprite_data
+    lda StartingXPosition
+    sta SpriteMem+spritelen+xl
+    lda StartingYPosition
+    sta SpriteMem+spritelen+yl
+    rts
+
 advance_level:
     // Move forward to next level
     inc CurrentLevel
@@ -1323,27 +1388,11 @@ advance_level:
         jsr sfx_play_extra_life
 load_level:
     ldx CurrentLevel
-    lda level_chars_lo,x
-    sta $fe
-    lda level_chars_hi,x
-    sta $ff
-    jsr load_screen
+    jsr load_level_screen
     jsr gameUpdateScore
     jsr gameUpdateHighScore
     jsr gameUpdateLives
-    // Reset to a single ball when starting the next level
-    lda #$01
-    sta BallCount
-    lda #%11000011
-    sta SPENA
-    // Put the sprites in the correct position
-    jsr reset_sprite_data
-    // But override the ball #1 position as this has been set by the level
-    // designer.
-    lda StartingXPosition
-    sta SpriteMem+8
-    lda StartingYPosition
-    sta SpriteMem+9
+    jsr reset_level_ball
     LIBSCREEN_TIMED_TEXT(get_ready_text)
     jsr sfx_play_level_start
 rts
@@ -1365,6 +1414,12 @@ brick_updates:
     //jsr calculate_brick_count
     // We have scored one more point
     jsr gameIncreaseScore
+    lda doubleHits
+    beq !single+
+    dec doubleHits
+    jsr show_double
+    jsr gameIncreaseScore
+!single:
     jsr gameUpdateScore
     //jsr gameUpdateBricks        // XXX: For debugging
     jsr gameUpdateHighScore

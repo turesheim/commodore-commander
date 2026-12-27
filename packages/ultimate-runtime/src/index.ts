@@ -1,4 +1,4 @@
-import { checkD64, mountPath, parseDrives, type UltimateDrive } from './drives';
+import { checkD64, diskBootProgram, mountPath, parseDrives, type UltimateDrive } from './drives';
 export * from './drives';
 export * from './storage';
 export * from './monitor';
@@ -69,7 +69,7 @@ export class UltimateClient {
   private async verifyDrive(expected: UltimateDrive): Promise<void> {
     const drive = (await this.drives()).find(d => d.id === expected.id);
     if (!drive?.enabled) throw new Error('Drive unavailable. Enable it on the Ultimate and refresh.');
-    if (drive.image !== expected.image || drive.folder !== expected.folder) {
+    if (drive.bus !== expected.bus || drive.image !== expected.image || drive.folder !== expected.folder) {
       throw new Error('Mounted media changed. Refresh and check the current image before continuing.');
     }
   }
@@ -78,6 +78,13 @@ export class UltimateClient {
     checkD64(name, bytes.length);
     await this.verifyDrive(drive);
     await this.upload(mountPath(drive.id), bytes, name);
+  }
+
+  async runDisk(drive: UltimateDrive, bytes: Uint8Array, name: string): Promise<void> {
+    if (drive.bus !== 8) throw new Error('Select the drive configured as device 8.');
+    const program = diskBootProgram(bytes);
+    await this.mountLocal(drive, bytes, name);
+    await this.runPrg(program, name.replace(/\.d64$/i, '.prg'));
   }
 
   async mountRemote(drive: UltimateDrive, image: string): Promise<void> {

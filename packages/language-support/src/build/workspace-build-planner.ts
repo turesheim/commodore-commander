@@ -395,7 +395,8 @@ async function collectPluginDeclarations(
         conditionalDepth = Math.max(0, conditionalDepth - 1);
       }
       const plugin = /^\s*\.plugin\s+"([^"]+)"/u.exec(line);
-      if (plugin && assetMacros.some(item => item.name !== 'SIDScore' && item.plugin === plugin[1])) {
+      if (plugin && (plugin[1] === 'net.resheim.cc.kickass.CCPack' ||
+        assetMacros.some(item => item.name !== 'SIDScore' && item.plugin === plugin[1]))) {
         usesGraphicsPlugin = true;
       }
       const asset = assetLiteral(line, index);

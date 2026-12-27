@@ -73,6 +73,32 @@ test('SIDScore module builds pass source, placement, and generated ASM path to t
   ]);
 });
 
+test('CCPack splits long literals and encodes overlapping matches at the 130-byte limit', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-pack-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = path.join(root, 'test.asm');
+  await writeFile(entryPath, [
+    '.plugin "net.resheim.cc.kickass.CCPack"',
+    '*=$2000',
+    '.modify CCPack() {',
+    '  .fill 256, i',
+    '  .fill 133, $ff',
+    '}'
+  ].join('\n'));
+  let output = '';
+  const result = await runKickAssemblerProgram({
+    ...program, entryPath, javaRuntime: 'java', usesGraphicsPlugin: true,
+    kickAssemblerJar: getBundledKickAssemblerJarPath(),
+    outputDirectoryPath: root, workingDirectoryPath: root
+  }, { onOutput: (_, chunk) => { output += chunk; } });
+  assert.ok(result.succeeded, output);
+  const bytes = Array.from({ length: 256 }, (_, i) => i);
+  assert.deepEqual([...await readFile(path.join(root, 'test.prg'))], [
+    0, 32, 127, ...bytes.slice(0, 127), 127, ...bytes.slice(127, 254), 2, 254, 255,
+    0xff, 1, 0x80, 1, 0
+  ]);
+});
+
 test('CCScreen emits native screen bytes without SIDScore and rejects incomplete screens', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'cc-screen-'));
   t.after(() => rm(root, { recursive: true, force: true }));

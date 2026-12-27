@@ -13,15 +13,15 @@ export function selectUltimateProgram(programs: readonly KickAssemblerProgramSum
 
 // A successful task can still have built another program. Require the selected
 // output to have been created or rewritten before allowing a hardware reset.
-export async function buildFreshPrg(revision: () => Promise<string | undefined>,
+export async function buildFreshProgram(revision: () => Promise<string | undefined>,
   build: () => Promise<boolean>): Promise<void> {
   const before = await revision();
   if (!await build()) throw new Error('Build failed or was cancelled. Nothing was sent.');
   const after = await revision();
-  if (!after || after === before) throw new Error('Build did not update the selected PRG. Nothing was sent.');
+  if (!after || after === before) throw new Error('Build did not update the selected output. Nothing was sent.');
 }
 
-export async function launchConfirmedPrg(
+export async function launchConfirmedProgram(
   confirm: () => Promise<boolean | undefined>,
   prepare: (() => Promise<void>) | undefined,
   send: () => Promise<void>
