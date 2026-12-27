@@ -1,3 +1,4 @@
+import type { MemoryBlock, MemorySegment } from '@commodore-commander/language-support/runtime';
 import * as React from 'react';
 
 import { codicon, ReactWidget } from '@theia/core/lib/browser';
@@ -12,6 +13,19 @@ const MAX_BUFFER_LENGTH = 200_000;
 @injectable()
 export class KickAssemblerBuildConsoleWidget extends ReactWidget {
   private output = '';
+  private maps: { label: string; segment: MemorySegment }[] = [];
+  private selected = -1;
+
+  clearMaps(): void {
+    this.maps = [];
+    this.selected = -1;
+  }
+
+  addMaps(program: string, segments: MemorySegment[]): void {
+    for (const segment of segments) {
+      this.maps.push({ label: program + ' — ' + segment.name, segment });
+    }
+  }
 
   constructor() {
     super();
@@ -64,9 +78,19 @@ export class KickAssemblerBuildConsoleWidget extends ReactWidget {
             padding: '6px 10px'
           }}
         >
-          Kick Assembler build output
+          {this.maps.length === 0 ? 'Kick Assembler build output' : <>
+            <button className="theia-button" aria-pressed={this.selected < 0}
+              onClick={() => { this.selected = -1; this.update(); }}>Build output</button>
+            <button className="theia-button" aria-pressed={this.selected >= 0}
+              onClick={() => { this.selected = 0; this.update(); }}>Memory map</button>
+            {this.selected >= 0 && <select className="theia-select" style={{ maxWidth: '60%' }}
+              aria-label="Program and segment" value={this.selected}
+              onChange={e => { this.selected = Number(e.target.value); this.update(); }}>
+              {this.maps.map(({ label }, i) => <option value={i} key={i}>{label}</option>)}
+            </select>}
+          </>}
         </div>
-        <pre
+        {this.selected >= 0 ? <MemoryMap key={this.selected} segment={this.maps[this.selected].segment}/> : <pre
           className='cc-kick-assembler-console__output'
           style={{
             background:
@@ -84,7 +108,7 @@ export class KickAssemblerBuildConsoleWidget extends ReactWidget {
           }}
         >
           {this.output.length > 0 ? this.output : 'Build output will appear here.'}
-        </pre>
+        </pre>}
       </div>
     );
   }
@@ -96,4 +120,45 @@ function truncateBuffer(buffer: string): string {
   }
 
   return buffer.slice(buffer.length - MAX_BUFFER_LENGTH);
+}
+
+const colors = ['#48a9df', '#ffb454', '#70c9a7', '#c896ef', '#e37887', '#91bcea'];
+const address = (value: number) => '$' + value.toString(16).toUpperCase().padStart(4, '0');
+const size = (block: MemoryBlock) => block.end - block.start + 1;
+const range = (block: MemoryBlock) => address(block.start) + '–' + address(block.end);
+
+function MemoryMap({ segment }: { segment: MemorySegment }): React.ReactElement {
+  const [selected, select] = React.useState<MemoryBlock>();
+  const rows = [
+    ...segment.blocks.map((block, i) => ({ block, color: colors[i % colors.length] })),
+    ...segment.gaps.map(block => ({ block, color: 'transparent' }))
+  ].sort((a, b) => a.block.start - b.block.start);
+  const gaps = segment.gaps.reduce((sum, gap) => sum + size(gap), 0);
+  return <div className="cc-assembler-memory-map" style={{ overflow: 'auto', padding: '0 12px 10px' }}>
+    <div style={{ position: 'sticky', top: 0, background: 'var(--theia-editor-background)',
+      color: 'var(--theia-editor-foreground)', padding: '6px 4px', zIndex: 1 }}>
+      <strong>{segment.covered.toLocaleString()} bytes covered</strong>
+      {' · '}{gaps.toLocaleString()} bytes in internal gaps
+      {selected && <span> · {selected.name} {range(selected)} ({size(selected)} bytes)</span>}
+      <div style={{ position: 'relative', height: 22, marginTop: 6, background: 'var(--theia-input-background)' }}>
+        {rows.map(({ block, color }, i) => <div key={i} title={block.name + ' ' + range(block)}
+          onMouseEnter={() => select(block)}
+          style={{ position: 'absolute', top: 0, bottom: 0, background: color,
+            left: block.start / 65536 * 100 + '%', width: size(block) / 65536 * 100 + '%', minWidth: 1,
+            outline: block === selected ? '2px solid var(--theia-focusBorder)' : undefined,
+            opacity: selected && selected !== block ? 0.55 : 1 }}/>)}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'monospace' }}>
+        {[0, 0x4000, 0x8000, 0xc000, 0xffff].map(n => <span key={n}>{address(n)}</span>)}
+      </div>
+    </div>
+    {rows.map(({ block, color }, i) => <button key={i} aria-pressed={selected === block}
+      onClick={() => select(block)} onFocus={() => select(block)}
+      style={{ display: 'grid', gridTemplateColumns: '15ch 9ch 1fr', width: '100%', textAlign: 'left',
+        fontFamily: 'monospace', padding: '3px 6px', border: 'none', borderLeft: '6px solid ' + color,
+        color: 'inherit', cursor: 'pointer',
+        background: selected === block ? 'var(--theia-list-hoverBackground)' : 'transparent' }}>
+      <span>{range(block)}</span><span>{size(block)} B</span><span>{block.name}</span>
+    </button>)}
+  </div>;
 }

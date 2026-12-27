@@ -97,6 +97,19 @@ The task label must match exactly. When launching from source without a
   `$`-prefixed hex, or `0x`-prefixed hex). The score and its `IMPORT ... AS`
   subtunes trigger rebuilds when changed.
 
+## Inspecting assembled memory
+
+After a successful build, choose **Memory map** in the Kick Assembler console.
+Select a program and segment to see its blocks across the 64 KiB address space.
+Hover over a colored range or select a row to highlight it. The assembler uses
+the names you give blocks in your source, for example `*=$2000 "Sprites"`.
+
+The total counts each covered address once within the selected segment.
+Gaps between blocks may still contain PRG padding, system data or runtime
+buffers. The map cannot tell you which addresses are safe to overwrite.
+Choose **Build output** to return to the log. The map requires `showMemory`,
+which is enabled by default.
+
 ## SIDScore modules in Kick Assembler
 
 Register the plugin once in the root ASM file, then call `SIDScore` for each module.

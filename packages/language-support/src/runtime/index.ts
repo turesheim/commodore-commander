@@ -1,3 +1,4 @@
+export { parseKickAssemblerMemoryMap, type MemorySegment, type MemoryBlock } from '../build/kick-assembler-memory-map.ts';
 export {
   expandKickAssemblerDiagnosticRange,
   findDiagnosticTokenRange,
