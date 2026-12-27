@@ -144,3 +144,27 @@ The editor can export:
 - KickAssembler `.asm` with separate character-code and color-code labels.
 
 For standard C64 screens, `.scr` and `.col` exports are 1000 bytes each.
+
+## Use a screen in Kick Assembler
+
+Save the screen and register the bundled plugin once in your main ASM file.
+Place the macro where the bytes should appear in memory.
+
+```asm
+.plugin "net.resheim.cc.kickass.CCScreen"
+* = $4000
+picture:
+    CCScreen("graphics/title.screen")
+```
+
+A 40 × 25 screen emits 1000 screen codes followed by 1000 color bytes in
+row-major order. Each block has one byte per cell. The plugin leaves the
+character set, VIC registers and memory placement to the program.
+
+To place the blocks at separate addresses, use `CCScreen("title.screen", "codes")`
+and `CCScreen("title.screen", "colors")`. An optional third argument sets
+high bits in the color bytes, for example `CCScreen("title.screen", "both", $80)`.
+
+Use a literal path relative to the ASM file containing the call. Commander
+tracks these paths for automatic builds. For computed paths, list the graphics
+directory in the build task's `generatedAssets`.

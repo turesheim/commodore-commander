@@ -19,6 +19,8 @@ import {
 
 import { DEFAULT_KICK_ASSEMBLER_EXCLUDED_DIRECTORY_NAMES } from '../project/kick-assembler-source-discovery.ts';
 
+const SCREEN_PLUGIN = /^\s*\.plugin\s+"net\.resheim\.cc\.kickass\.CCScreen"/u;
+const SCREEN_CALL = /^\s*:?CCScreen\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*[,)]/u;
 const SID_SCORE_DIRECTIVE = /^\s*\/\/\s*@sidscore\b/iu;
 const SID_SCORE_MACRO = /^\s*SIDScore\s*\(/u;
 const SID_SCORE_CALL = /^\s*SIDScore\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*,\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*,\s*(\$[0-9a-fA-F]+|[0-9]+)\s*\)\s*(?:\/\/.*)?$/u;
@@ -61,6 +63,7 @@ export interface KickAssemblerBuildProgram {
   symbolFileDirectoryPath?: string;
   assemblerArgs: readonly string[];
   generatedAssetPaths: readonly string[];
+  usesScreenPlugin?: boolean;
   sidScoreModules: readonly ResolvedKickAssemblerSidScoreModuleConfiguration[];
   runProgramPath?: string;
 }
@@ -255,7 +258,7 @@ export class KickAssemblerWorkspaceBuildPlanner {
     return Promise.all(sourcePaths
       .filter((sourcePath) => !includedByPath.has(sourcePath))
       .map((entryPath) =>
-        this.createProgramWithSidScoreModules(
+        this.createProgramWithPlugins(
           {
             ...settings,
             name: path.basename(entryPath, path.extname(entryPath)),
@@ -273,29 +276,32 @@ export class KickAssemblerWorkspaceBuildPlanner {
       programConfiguration.entryPath,
       programConfiguration.libraryRootPaths
     );
-    return this.createProgramWithSidScoreModules(programConfiguration, dependencyPaths);
+    return this.createProgramWithPlugins(programConfiguration, dependencyPaths);
   }
 
-  private async createProgramWithSidScoreModules(
+  private async createProgramWithPlugins(
     settings: ResolvedKickAssemblerProgramConfiguration,
     dependencyPaths: readonly string[]
   ): Promise<KickAssemblerBuildProgram> {
     const configuredModules = settings.sidScoreModules ?? [];
-    const declarations = await collectSidScoreModuleDeclarations([
+    const { declarations, screens, usesScreenPlugin } = await collectPluginDeclarations([
       settings.entryPath,
       ...dependencyPaths
     ]);
     const sidScoreModules = mergeSidScoreModules(configuredModules, declarations);
     const sidScoreImportPaths = await collectSidScoreImportPaths(sidScoreModules);
-    return this.createProgramFromSettings({
+    const program = this.createProgramFromSettings({
       ...settings,
       sidScoreModules,
       generatedAssetPaths: [...new Set([
         ...settings.generatedAssetPaths,
+        ...screens,
         ...sidScoreModules.map((module) => module.sourcePath),
         ...sidScoreImportPaths
       ])]
     }, dependencyPaths);
+    if (usesScreenPlugin) program.usesScreenPlugin = true;
+    return program;
   }
 
   private async collectDependencyPaths(
@@ -359,9 +365,11 @@ export class KickAssemblerWorkspaceBuildPlanner {
   }
 }
 
-async function collectSidScoreModuleDeclarations(
+async function collectPluginDeclarations(
   assemblyPaths: readonly string[]
-): Promise<readonly SidScoreModuleDeclaration[]> {
+) {
+  let usesScreenPlugin = false;
+  const screens = new Set<string>();
   const declarations: SidScoreModuleDeclaration[] = [];
   for (const assemblyPath of new Set(assemblyPaths)) {
     let source: string;
@@ -386,6 +394,12 @@ async function collectSidScoreModuleDeclarations(
         conditionalDepth += 1;
       } else if (/^\s*#endif\b/iu.test(line)) {
         conditionalDepth = Math.max(0, conditionalDepth - 1);
+      }
+      if (SCREEN_PLUGIN.test(line)) usesScreenPlugin = true;
+      const screen = SCREEN_CALL.exec(line);
+      if (screen) {
+        const filename = screen[1]!.replace(/\\(["\\])/gu, '$1');
+        screens.add(path.resolve(path.dirname(assemblyPath), filename));
       }
       const macro = SID_SCORE_MACRO.test(line);
       if (!macro && !SID_SCORE_DIRECTIVE.test(line)) {
@@ -425,7 +439,7 @@ async function collectSidScoreModuleDeclarations(
       });
     }
   }
-  return declarations;
+  return { declarations, screens, usesScreenPlugin };
 }
 
 function endsInsideAsmBlockComment(line: string, startedInside: boolean): boolean {
@@ -616,7 +630,7 @@ function selectAffectedPrograms(
   if (affectedPrograms.length > 0) {
     return affectedPrograms;
   }
-  return path.extname(changedPath).toLowerCase() === '.sidscore' ? [] : programs;
+  return ['.sidscore', '.screen'].includes(path.extname(changedPath).toLowerCase()) ? [] : programs;
 }
 
 function selectNamedPrograms(

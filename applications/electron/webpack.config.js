@@ -191,6 +191,12 @@ nodeConfig.config.plugins.push(
         patterns: [
             {
                 from: require.resolve(
+                    '@commodore-commander/theia-extension/assets/kickassembler/cc-screen.jar'
+                ),
+                to: path.resolve(outputPath, 'assets', 'kickassembler', 'cc-screen.jar')
+            },
+            {
+                from: require.resolve(
                     '@commodore-commander/theia-extension/assets/kickassembler/KickAss.jar'
                 ),
                 to: path.resolve(

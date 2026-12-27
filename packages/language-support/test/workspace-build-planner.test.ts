@@ -789,3 +789,26 @@ test('default discovery omits generated directories but follows explicit imports
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('CCScreen tracks screens relative to imported ASM and ignores unrelated changes', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-screen-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, 'art'));
+  await writeFile(path.join(root, 'game.asm'), [
+    '.plugin "net.resheim.cc.kickass.CCScreen"',
+    '#import "art/title.asm"'
+  ].join('\n'));
+  await writeFile(path.join(root, 'art/title.asm'), [
+    '// CCScreen("ignored.screen")',
+    '  CCScreen("main menu.screen", "colors")'
+  ].join('\n'));
+  await writeFile(path.join(root, 'other.asm'), '*=$2000\nrts\n');
+  const planner = new KickAssemblerWorkspaceBuildPlanner();
+  const screen = path.join(root, 'art/main menu.screen');
+  const plan = await planner.planWorkspaceBuild(root, screen);
+  assert.deepEqual(plan.affectedPrograms.map(p => p.name), ['game']);
+  assert.equal(plan.affectedPrograms[0]?.usesScreenPlugin, true);
+  assert.deepEqual(plan.affectedPrograms[0]?.generatedAssetPaths, [screen]);
+  const ignored = await planner.planWorkspaceBuild(root, path.join(root, 'art/ignored.screen'));
+  assert.deepEqual(ignored.affectedPrograms, []);
+});

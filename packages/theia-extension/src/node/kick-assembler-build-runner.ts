@@ -10,7 +10,7 @@ import {
 import { SID_SCORE_CLI_JAR_FILENAME } from './sidscore-launch';
 
 const SID_SCORE_KICKASS_PLUGIN_JAR_FILENAME = 'sidscore-kickass-plugin.jar';
-const SID_SCORE_KICKASS_PLUGIN_MAIN_CLASS = 'kickass.KickAssembler';
+const KICKASS_MAIN_CLASS = 'kickass.KickAssembler';
 
 export interface KickAssemblerProgramInvocation {
   command: string;
@@ -46,7 +46,7 @@ export function createKickAssemblerProgramInvocation(
   program: KickAssemblerBuildProgram
 ): KickAssemblerProgramInvocation {
   const invocation = createKickAssemblerInvocation(program);
-  if (program.sidScoreModules.length === 0) {
+  if (!program.usesScreenPlugin && program.sidScoreModules.length === 0) {
     return {
       ...invocation,
       cwd: program.workingDirectoryPath
@@ -55,22 +55,29 @@ export function createKickAssemblerProgramInvocation(
 
   const kickAssemblerJar = program.kickAssemblerJar;
   if (!kickAssemblerJar) {
-    throw new Error('SIDScore modules require a KickAss jar.');
+    throw new Error('KickAssembler plugins require a KickAss jar.');
   }
-  const pluginJar = getBundledSidScoreKickAssPluginJarPath();
-  const sidScoreJar = getBundledSidScoreCliJarPathForBuild();
-  for (const [label, jarPath] of [
-    ['SIDScore KickAssembler plugin', pluginJar],
-    ['SIDScore CLI', sidScoreJar]
-  ] as const) {
-    if (!existsSync(jarPath)) {
-      throw new Error(`${label} jar is missing: ${jarPath}`);
+  const classpath = [kickAssemblerJar];
+  const moduleProperties: string[] = [];
+  if (program.usesScreenPlugin) {
+    const screenJar = path.join(path.dirname(getBundledKickAssemblerJarPath()), 'cc-screen.jar');
+    if (!existsSync(screenJar)) {
+      throw new Error(`Screen KickAssembler plugin jar is missing: ${screenJar}`);
     }
+    classpath.push(screenJar);
   }
-
-  const moduleProperties: string[] = [
-    `-Dcc.sidscore.count=${program.sidScoreModules.length}`
-  ];
+  if (program.sidScoreModules.length) {
+    for (const [label, jarPath] of [
+      ['SIDScore KickAssembler plugin', getBundledSidScoreKickAssPluginJarPath()],
+      ['SIDScore CLI', getBundledSidScoreCliJarPathForBuild()]
+    ] as const) {
+      if (!existsSync(jarPath)) {
+        throw new Error(`${label} jar is missing: ${jarPath}`);
+      }
+      classpath.push(jarPath);
+    }
+    moduleProperties.push(`-Dcc.sidscore.count=${program.sidScoreModules.length}`);
+  }
   program.sidScoreModules.forEach((module, index) => {
     const generatedAsmPath = generatedSidScoreAsmPath(program, module.namespace);
     moduleProperties.push(
@@ -87,8 +94,8 @@ export function createKickAssemblerProgramInvocation(
       ...program.javaArgs,
       ...moduleProperties,
       '-cp',
-      [kickAssemblerJar, pluginJar, sidScoreJar].join(path.delimiter),
-      SID_SCORE_KICKASS_PLUGIN_MAIN_CLASS,
+      classpath.join(path.delimiter),
+      KICKASS_MAIN_CLASS,
       ...kickAssemblerArgs
     ],
     cwd: program.workingDirectoryPath
