@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import {
-  codicon,
+  codicon, open, OpenerService,
   ReactWidget,
   Saveable,
   type SaveAsOptions
@@ -32,7 +32,7 @@ import {
   applyScreenCodeSequence,
   applySeqScreenImport,
   createDefaultScreenDocument,
-  fillScreen,
+  fillScreen, linkScreenCharacterSet, embedScreenCharacterSet,
   formatKickAssemblerScreen,
   getScreenCell,
   getScreenGlyphByte,
@@ -121,6 +121,10 @@ export class CommodoreScreenWidget extends ReactWidget {
 
   protected readonly dirtyChangedEmitter = new Emitter<void>();
   protected readonly contentChangedEmitter = new Emitter<void>();
+  @inject(OpenerService) protected readonly opener!: OpenerService;
+  private fontWatch?: { dispose(): void };
+  private fontError = '';
+  private fontGeneration = 0;
   protected resourceUri: URI | undefined;
   protected document = createDefaultScreenDocument();
   protected selectedCharacter = 32;
@@ -167,6 +171,10 @@ export class CommodoreScreenWidget extends ReactWidget {
     this.title.iconClass = codicon('layout');
     this.title.closable = true;
     this.addClass('cc-screen-editor');
+    this.toDispose.push(this.fileService.onDidFilesChange(event => {
+      const uri = this.fontUri();
+      if (uri && event.contains(uri)) void this.refreshFont();
+    }));
     await this.load();
   }
 
@@ -179,6 +187,8 @@ export class CommodoreScreenWidget extends ReactWidget {
   }
 
   override dispose(): void {
+    this.fontGeneration++;
+    this.fontWatch?.dispose();
     this.dirtyChangedEmitter.dispose();
     this.contentChangedEmitter.dispose();
     super.dispose();
@@ -211,6 +221,8 @@ export class CommodoreScreenWidget extends ReactWidget {
       this.selectedColor = this.document.colors.foreground;
       this.glyphPaintValue = this.document.colorMode === 'multicolor' ? 3 : 1;
       this.syncTargetInputsFromDocument();
+      this.watchFont();
+      await this.refreshFont();
       this.loaded = true;
       this.setDirty(false);
       this.update();
@@ -232,6 +244,8 @@ export class CommodoreScreenWidget extends ReactWidget {
   }
 
   async saveAs(options: SaveAsOptions): Promise<void> {
+    const font = this.fontUri();
+    if (font) this.document.characterSet.source = relativeFontPath(options.target, font);
     this.resourceUri = options.target;
     this.title.label = options.target.path.base;
     this.title.caption = options.target.toString();
@@ -244,9 +258,9 @@ export class CommodoreScreenWidget extends ReactWidget {
   }
 
   protected markChanged(document: CommodoreScreenDocument): void {
-    this.document = this.withFilenameDerivedName(
-      normalizeScreenDocument(document)
-    );
+    const previousSource = this.document.characterSet.source;
+    this.document = this.withFilenameDerivedName(normalizeScreenDocument(document));
+    if (previousSource !== this.document.characterSet.source) this.watchFont();
     this.cursorColumn = Math.min(
       this.cursorColumn,
       this.document.geometry.columns - 1
@@ -324,6 +338,9 @@ export class CommodoreScreenWidget extends ReactWidget {
   protected async readViceMemory(): Promise<void> {
     const session = requireViceSession(this.debugSessionManager, false);
     const scope = this.memoryTransferScope;
+    if (this.fontUri() && (scope === 'characterSet' || scope === 'all')) {
+      throw new Error('Embed the linked character set before reading glyphs from VICE.');
+    }
     const target = await this.resolveTargetAddresses(session, scope);
     let next: CommodoreScreenDocument = {
       ...this.document,
@@ -382,6 +399,9 @@ export class CommodoreScreenWidget extends ReactWidget {
   }
 
   protected async writeViceMemory(): Promise<void> {
+    if (this.fontError && ['characterSet', 'all'].includes(this.memoryTransferScope)) {
+      throw new Error(this.fontError);
+    }
     const session = requireViceSession(this.debugSessionManager, true);
     const scope = this.memoryTransferScope;
     const target = await this.resolveTargetAddresses(session, scope);
@@ -479,14 +499,44 @@ export class CommodoreScreenWidget extends ReactWidget {
     });
   }
 
-  protected async importCharacterSet(): Promise<void> {
+  private fontUri(): URI | undefined {
+    const source = this.document.characterSet.source;
+    return source ? this.resourceUri?.parent.resolve(source).normalizePath() : undefined;
+  }
+
+  private watchFont(): void {
+    this.fontGeneration++;
+    this.fontError = '';
+    this.fontWatch?.dispose();
+    const uri = this.fontUri();
+    this.fontWatch = uri ? this.fileService.watch(uri.parent, { recursive: false, excludes: [] }) : undefined;
+  }
+
+  private async refreshFont(): Promise<void> {
+    const uri = this.fontUri();
+    if (!uri) return;
+    const generation = ++this.fontGeneration;
+    try {
+      const content = await this.fileService.read(uri, { acceptTextOnly: true });
+      if (generation !== this.fontGeneration) return;
+      this.document = linkScreenCharacterSet(this.document, this.document.characterSet.source!,
+        parseCharacterSetDocument(content.value));
+      this.fontError = '';
+    } catch (error) {
+      if (generation !== this.fontGeneration) return;
+      this.fontError = 'Cannot refresh linked font. Preview may be outdated. ' + toErrorMessage(error);
+    }
+    this.update();
+  }
+
+  protected async importCharacterSet(link = false): Promise<void> {
     const root = this.resourceUri
       ? await this.fileService.resolve(this.resourceUri.parent)
       : (await this.workspaceService.roots)[0];
     const source = await this.fileDialogService.showOpenDialog(
       {
-        title: 'Use Character Set',
-        openLabel: 'Use',
+        title: link ? 'Link Character Set' : 'Use Character Set',
+        openLabel: link ? 'Link' : 'Use',
         canSelectFiles: true,
         canSelectFolders: false,
         filters: {
@@ -505,6 +555,10 @@ export class CommodoreScreenWidget extends ReactWidget {
       acceptTextOnly: true
     });
     const characterSet = parseCharacterSetDocument(content.value);
+    if (link && this.resourceUri) {
+      this.markChanged(linkScreenCharacterSet(this.document, relativeFontPath(this.resourceUri, source), characterSet));
+      return;
+    }
     this.selectedColor = characterSet.colors.foreground;
     this.glyphPaintValue = characterSet.colorMode === 'multicolor' ? 3 : 1;
     this.markChanged(replaceScreenCharacterSet(this.document, characterSet));
@@ -914,6 +968,13 @@ export class CommodoreScreenWidget extends ReactWidget {
         </button>
         <button
           style={commandButtonStyle}
+          title='Use a shared .charset file and follow saved changes'
+          onClick={() => void this.importCharacterSet(true).catch(error => this.messageService.error(toErrorMessage(error)))}
+        >
+          <span className={codicon('link')} /> Link .charset
+        </button>
+        <button
+          style={commandButtonStyle}
           title='Import a PETSCII control stream from a .seq file'
           onClick={() => void this.importSeq()}
         >
@@ -1259,6 +1320,19 @@ export class CommodoreScreenWidget extends ReactWidget {
   }
 
   protected renderBitmapEditor(): React.ReactNode {
+    const font = this.fontUri();
+    if (font) {
+      return <div style={bitmapEditorStyle}>
+        <div style={sectionTitleStyle}>Linked character set</div>
+        <div style={smallDetailStyle}>{this.document.characterSet.source}</div>
+        {this.fontError && <div role="alert">{this.fontError}</div>}
+        <div style={toolRowStyle}>
+          <button style={commandButtonStyle} onClick={() => void open(this.opener, font)}>Edit font</button>
+          <button style={commandButtonStyle} disabled={!!this.fontError}
+            onClick={() => this.markChanged(embedScreenCharacterSet(this.document))}>Embed copy</button>
+        </div>
+      </div>;
+    }
     const columns = this.document.colorMode === 'multicolor' ? 4 : 8;
     return (
       <div style={bitmapEditorStyle}>
@@ -2309,3 +2383,14 @@ const iconButtonStyle: React.CSSProperties = {
   padding: 0,
   width: '32px'
 };
+
+function relativeFontPath(screen: URI, font: URI): string {
+  let folder = screen.parent;
+  let prefix = '';
+  while (!folder.relative(font)) {
+    if (folder.isEqual(folder.parent)) throw new Error('Choose a font on the same file system.');
+    folder = folder.parent;
+    prefix += '../';
+  }
+  return prefix + folder.relative(font)!.toString();
+}

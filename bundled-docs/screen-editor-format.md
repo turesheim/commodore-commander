@@ -80,6 +80,16 @@ The embedded character set is editable from the screen editor. Pixel edits,
 flips, shifts, clears, and inversions update `characterSet.glyphs` directly, so
 screen artwork and custom glyphs stay in the same `.screen` file.
 
+Choose **Link .charset** to share glyphs across screens. The screen stores a
+relative reference such as `"characterSet": { "source": "../fonts/game.charset" }`.
+The screen keeps its own palette and color mode. Saving the font refreshes
+open previews. **Edit font** opens the shared source. **Embed copy** detaches
+the screen for independent editing. **Use .charset** imports a one-time copy.
+
+If a linked file moves, use **Link .charset** to select it again. The screen
+retains its reference even when the preview cannot load. Include the shared
+font in assembly with `CCCharset` when the program needs the glyph bytes.
+
 ## Machine Targets
 
 The `target` block stores the editor's intended runtime placement:
