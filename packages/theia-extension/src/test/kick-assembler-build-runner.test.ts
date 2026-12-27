@@ -4,6 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import {
+  bytesToCharacterSetDocument, serializeCharacterSetDocument
+} from '../common/commodore-character-set-format';
 import type { KickAssemblerBuildProgram } from '@commodore-commander/language-support';
 import {
   createDefaultScreenDocument, serializeScreenDocument, setScreenCell
@@ -84,7 +87,7 @@ test('CCScreen emits native screen bytes without SIDScore and rejects incomplete
     'CCScreen("title.screen", "colors", $80)'
   ].join('\n'));
   const build = {
-    ...program, entryPath, javaRuntime: 'java', usesScreenPlugin: true,
+    ...program, entryPath, javaRuntime: 'java', usesGraphicsPlugin: true,
     kickAssemblerJar: getBundledKickAssemblerJarPath(),
     outputDirectoryPath: root, workingDirectoryPath: root
   };
@@ -101,4 +104,42 @@ test('CCScreen emits native screen bytes without SIDScore and rejects incomplete
   output = '';
   assert.equal((await run()).succeeded, false);
   assert.match(output, /title\.screen.*expected 2 cells/);
+});
+
+test('CCCharset emits a full font and glyph ranges and reports invalid inputs', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-charset-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = path.join(root, 'font.asm');
+  const source = path.join(root, 'font.charset');
+  const bytes = Buffer.from(Array.from({ length: 2048 }, (_, i) => (i + (i >> 3)) & 255));
+  const font = bytesToCharacterSetDocument(bytes);
+  await writeFile(source, serializeCharacterSetDocument(font));
+  const build = {
+    ...program, entryPath, javaRuntime: 'java', usesGraphicsPlugin: true,
+    kickAssemblerJar: getBundledKickAssemblerJarPath(),
+    outputDirectoryPath: root, workingDirectoryPath: root
+  };
+  const assemble = async (calls: string[]) => {
+    await writeFile(entryPath, [
+      '.plugin "net.resheim.cc.kickass.CCCharset"', '*=$2800', ...calls
+    ].join('\n'));
+    let output = '';
+    const result = await runKickAssemblerProgram(build, {
+      onOutput: (_, chunk) => { output += chunk; }
+    });
+    return { succeeded: result.succeeded, output };
+  };
+  const full = 'CCCharset("font.charset")';
+  const valid = await assemble([full, 'CCCharset("font.charset", $fe, 2)']);
+  assert.equal(valid.succeeded, true, valid.output);
+  assert.deepEqual(await readFile(path.join(root, 'font.prg')),
+    Buffer.concat([Buffer.from([0, 0x28]), bytes, bytes.subarray(-16)]));
+  const overflow = await assemble(['CCCharset("font.charset", 255, 2)']);
+  assert.equal(overflow.succeeded, false);
+  assert.match(overflow.output, /font\.charset.*glyph range/);
+  font.glyphs[17] = 'Z000000000000000';
+  await writeFile(source, JSON.stringify(font));
+  const malformed = await assemble([full]);
+  assert.equal(malformed.succeeded, false);
+  assert.match(malformed.output, /font\.charset.*glyph 17/);
 });

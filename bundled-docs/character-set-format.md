@@ -108,3 +108,27 @@ The character set editor can read from and write to the active stopped
   `characterDataAddress + glyphIndex * 8`.
 - Full-character-set scope transfers all 2048 bytes starting at
   `characterDataAddress`.
+
+## Use a character set in Kick Assembler
+
+Save the character set and register the bundled plugin in the main ASM file.
+Place the macro at the address where the program needs the glyphs.
+
+```asm
+.plugin "net.resheim.cc.kickass.CCCharset"
+* = $2800
+font:
+    CCCharset("graphics/font.charset")
+```
+
+The macro emits 256 glyphs in screen-code order, eight bytes per glyph,
+with no header or load address. The program controls VIC-II placement and
+display mode. The same macro works with hires and multicolor artwork.
+
+For a smaller table, supply the first screen code and the number of glyphs.
+For example, `CCCharset("graphics/font.charset", $30, 10)` emits 80 bytes for
+codes $30 through $39. The range must stay within codes 0 through 255.
+
+Literal paths are relative to the ASM file containing the call. Commander
+tracks these files for automatic builds. For computed paths, list the
+graphics directory in the task's `generatedAssets`.

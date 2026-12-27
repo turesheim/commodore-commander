@@ -46,7 +46,7 @@ export function createKickAssemblerProgramInvocation(
   program: KickAssemblerBuildProgram
 ): KickAssemblerProgramInvocation {
   const invocation = createKickAssemblerInvocation(program);
-  if (!program.usesScreenPlugin && program.sidScoreModules.length === 0) {
+  if (!program.usesGraphicsPlugin && program.sidScoreModules.length === 0) {
     return {
       ...invocation,
       cwd: program.workingDirectoryPath
@@ -59,12 +59,12 @@ export function createKickAssemblerProgramInvocation(
   }
   const classpath = [kickAssemblerJar];
   const moduleProperties: string[] = [];
-  if (program.usesScreenPlugin) {
-    const screenJar = path.join(path.dirname(getBundledKickAssemblerJarPath()), 'cc-screen.jar');
-    if (!existsSync(screenJar)) {
-      throw new Error(`Screen KickAssembler plugin jar is missing: ${screenJar}`);
+  if (program.usesGraphicsPlugin) {
+    const graphicsJar = path.join(path.dirname(getBundledKickAssemblerJarPath()), 'cc-screen.jar');
+    if (!existsSync(graphicsJar)) {
+      throw new Error(`Graphics KickAssembler plugin jar is missing: ${graphicsJar}`);
     }
-    classpath.push(screenJar);
+    classpath.push(graphicsJar);
   }
   if (program.sidScoreModules.length) {
     for (const [label, jarPath] of [
