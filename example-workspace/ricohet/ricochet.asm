@@ -10,13 +10,13 @@
 
 .plugin "net.resheim.cc.kickass.CCBitmap"
 .plugin "net.resheim.cc.kickass.CCScreen"
+.plugin "net.resheim.cc.kickass.CCPack"
 .plugin "net.resheim.cc.kickass.CCCharset"
 .plugin "net.resheim.cc.kickass.CCSprite"
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
 SIDScore("Ricochet.sidscore", "Score", $3000)
 
-// Keep code directly after the generated module. The level screens fit
-// around the fixed addresses used by the VIC-II.
+// Keep code directly after the generated module.
 .label codeStart = *
 
 /*******************************************************************************
@@ -43,6 +43,7 @@ BallFramePtr:
  GAMEPLAY CONSTANTS
 *******************************************************************************/
 .const DemoBallCount = 3
+.const DemoScreenFrames = 30 * 50 // PAL raster interrupts per screen
 .const DemoSpriteMask = %11000000 | ((1 << (DemoBallCount + 1)) - 1) // Logo, balls and paddle
 
 .const MODE_GAME  = $00     // Actually play the game
@@ -119,7 +120,10 @@ char_index   = (TITLE_BITMAP_ADDR - bank_base) / $0800
 // The number of lives to start with (BCD)
 .const NumberOfLives = 6
 // See at the bottom of the file for the actual levels loaded
-.const NumberOfLevels = 5
+.const NumberOfLevels = 10
+.const PackedLevel = $0c00
+.const LevelBuffer = $1400
+.const LevelBytes = 2003
 
 .const PaddleFire = %00000100  // Port 1, paddle X
 .const MouseFire  = %00010000  // Port 1, 1351 left button
@@ -193,6 +197,11 @@ StartingYPosition:
 introImageTimer:
     .byte 0
 
+demoFramesLeft:
+    .word 0
+nextDemoLevel:
+    .byte 1
+
 titleScreenBinaryVicBankBackup:
     .byte 0
 titleScreenBinaryVmcsbBackup:
@@ -207,6 +216,7 @@ titleScreenBinaryCi2ddraBackup:
  INITIALIZE THE THINGS
 *******************************************************************************/
 initialize:
+    jsr prepare_disk_music
 
     lda #MODE_INTRO_IMAGE        // Start by showing the Koala intro image
     sta mode
@@ -392,9 +402,11 @@ intro_image_return:
 rts
 
 finish_intro_sequence:
-    jsr paddle_disable_wide_silent
-
-    LOAD_SCREEN(0)
+    ldx #1
+    stx nextDemoLevel
+    dex
+    stx CurrentLevel
+    jsr load_level_screen
 
     lda titleScreenBinaryVicBankBackup
     sta CI2PRA
@@ -413,22 +425,53 @@ finish_intro_sequence:
 
     lda #MODE_INTRO
     sta mode
+
+reset_demo_screen:
+    jsr paddle_disable_wide_silent
+    lda #<DemoScreenFrames
+    sta demoFramesLeft
+    lda #>DemoScreenFrames
+    sta demoFramesLeft+1
+    lda CurrentLevel
+    beq !intro+
+    jsr reset_level_ball
+    jmp !publish+
+!intro:
     lda #DemoBallCount
     sta BallCount
     jsr reset_sprite_data
+    lda #DemoSpriteMask
+    sta SPENA
+!publish:
     // Select port 1 before the first SID potentiometer conversion.
     lda #$7f
     sta CIAPRA
     jsr publish_ball_positions
-    lda #DemoSpriteMask
-    sta SPENA
 
     jsr gameUpdateHighScore
     jsr gameUpdateScore
+demo_screen_ready:
+    rts
 
-    lda #$00
-    sta introImageTimer
-rts
+// Screen zero separates every pair of playable levels, including the wrap.
+advance_demo_screen:
+    ldx CurrentLevel
+    beq !level+
+    ldx #0
+    beq !load+
+!level:
+    ldx nextDemoLevel
+    inc nextDemoLevel
+    cpx #NumberOfLevels
+    bne !load+
+    lda #1
+    sta nextDemoLevel
+!load:
+    stx CurrentLevel
+    lda #0
+    sta SPENA
+    jsr load_level_screen
+    jmp reset_demo_screen
 
 intro_copy_koala_colors:
     ldx #$00
@@ -502,16 +545,30 @@ start_with_controller:
     jmp start_game
 
 demo_input_continue:
+    lda demoFramesLeft
+    ora demoFramesLeft+1
+    bne !count+
+    jsr advance_demo_screen
+!count:
+    lda demoFramesLeft
+    bne !+
+    dec demoFramesLeft+1
+!:
+    dec demoFramesLeft
 
     // Track the lowest ball. Prefer the higher sprite number on a tie.
     ldy #spritelen
-    .for (var ball = 2; ball <= DemoBallCount; ball++) {
+    ldx BallCount
+    .for (var ball = 2; ball <= MaxBallCount; ball++) {
+        cpx #ball
+        bcc !tracked+
         lda SpriteMem + ball*spritelen + yl
         cmp SpriteMem + yl,y
         bcc !+
         ldy #ball*spritelen
     !:
     }
+!tracked:
     lda SpriteMem + xl,y
     sta SpriteMem
     lda demoInputToggle
@@ -540,9 +597,8 @@ decide_on_input:
 
     lda mode
     cmp #MODE_INTRO
-    beq demo_input              // If we are in demo mode we do the demo input
-    jmp paddle_input            // Otherwise do paddle input
-rts
+    bne paddle_input
+    jmp demo_input
 
 /*******************************************************************************
  PLAYER/PADDLE INPUT
@@ -634,7 +690,19 @@ irq_loading:
     pha
     lda MEMCP_CNTVECT+1
     pha
+loading_music_tick:
     jsr Score.play
+    lda diskBusy
+    beq !+
+    inc diskPulse
+    lda diskPulse
+    lsr
+    lsr
+    and #7
+    tax
+    lda diskColors,x
+    sta EXTCOL
+!:
     pla
     sta MEMCP_CNTVECT+1
     pla
@@ -800,7 +868,7 @@ animation_loop:
         jsr check_ball_collisions
     !:
 irq_animation_end:
-        asl VICIRQ              // Clear interrupt flag
+        // IRQ entry already acknowledged this frame. Keep any tick pending after a level change.
         jmp IRQROMEXIT          // set flag and end
 
 /*******************************************************************************
@@ -814,50 +882,15 @@ irq_animation_end:
     .byte bricks, startX, startY
 }
 
-* = * "Level Data - Level 2"
-level2_chars:
-    CCScreen("graphics/flowers.screen")
-    level_data(level2_chars, 48, 116, 87)
-
-* = * "Level Data - Level 3"
-level3_chars:
-    CCScreen("graphics/three-balls.screen")
-    level_data(level3_chars, 57, 116, 79)
-
-* = * "Level Data - Level 4"
-level4_chars:
-    CCScreen("graphics/invaders.screen", "both", $80)
-    level_data(level4_chars, 84, 20, 71)
-
-* = * "Level Data - Level 5"
-level5_chars:
-    CCScreen("graphics/ladybug.screen")
-    level_data(level5_chars, 81, 20, 87)
-
 *=$0900 "Level Data - Intro"
 level0_chars:
+.modify CCPack() {
+!raw:
     CCScreen("graphics/intro.screen", "both", $80)
-    level_data(level0_chars, 5, 116, 103)
-
-* = * "Level Data - Level 1"
-level1_chars:
-    CCScreen("graphics/brick-wall.screen")
-    level_data(level1_chars, 55, 116, 79)
-
-// Use <> (low byte) and > (high byte) to extract addresses
-level_chars_lo:  .byte <level0_chars, <level1_chars, <level2_chars, <level3_chars, <level4_chars, <level5_chars
-level_chars_hi:  .byte >level0_chars, >level1_chars, >level2_chars, >level3_chars, >level4_chars, >level5_chars
-
-.if (* - level_chars_hi != NumberOfLevels + 1) .error "Expected an intro and one entry per level"
-
-.macro LOAD_SCREEN(index) {
-    ldx #index
-    lda level_chars_lo,x
-    sta ZeroPage_PtrLo
-    lda level_chars_hi,x
-    sta ZeroPage_PtrHi
-    jsr load_screen
+    level_data(!raw-, 5, 116, 103)
 }
+level0_end:
+.if (* > PackedLevel || LevelBuffer + LevelBytes > $1c00) .error "Level buffer overlaps graphics"
 
 /*******************************************************************************
  INTRO KOALA DATA
@@ -881,3 +914,108 @@ titleScreenBinaryBackgroundColor:
 * = physicsStart "Ball physics"
 #import "library/physics.asm"
 .if (* > $2800) .error "Ball physics overlaps character set"
+
+// The first directory entry boots the game. Each level loads at the same address.
+.disk [filename="ricochet.d64", name="RICOCHET!", id="cc 2a"] {
+    [name="RICOCHET", type="prg", segments="Default"],
+    [name="LEVEL1", type="prg", segments="Level1"],
+    [name="LEVEL2", type="prg", segments="Level2"],
+    [name="LEVEL3", type="prg", segments="Level3"],
+    [name="LEVEL4", type="prg", segments="Level4"],
+    [name="LEVEL5", type="prg", segments="Level5"],
+    [name="LEVEL6", type="prg", segments="Level6"],
+    [name="LEVEL7", type="prg", segments="Level7"],
+    [name="LEVEL8", type="prg", segments="Level8"],
+    [name="LEVEL9", type="prg", segments="Level9"],
+    [name="LEVEL10", type="prg", segments="Level10"]
+}
+
+.segment Level1 [start=PackedLevel]
+level1_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/breakout.screen")
+    level_data(!raw-, 55, 116, 79)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level2 [start=PackedLevel]
+level2_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/dig-dug.screen")
+    level_data(!raw-, 67, 116, 79)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level3 [start=PackedLevel]
+level3_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/flowers.screen")
+    level_data(!raw-, 48, 116, 87)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level4 [start=PackedLevel]
+level4_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/pac-man.screen")
+    level_data(!raw-, 101, 116, 79)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level5 [start=PackedLevel]
+level5_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/three-balls.screen")
+    level_data(!raw-, 55, 116, 79)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level6 [start=PackedLevel]
+level6_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/invaders.screen", "both", $80)
+    level_data(!raw-, 84, 20, 71)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level7 [start=PackedLevel]
+level7_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/ladybug.screen")
+    level_data(!raw-, 81, 20, 87)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level8 [start=PackedLevel]
+level8_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/block-drop.screen")
+    level_data(!raw-, 56, 20, 71)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level9 [start=PackedLevel]
+level9_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/sky-girders.screen")
+    level_data(!raw-, 50, 20, 71)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
+
+.segment Level10 [start=PackedLevel]
+level10_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/star-swarm.screen")
+    level_data(!raw-, 47, 20, 71)
+}
+.if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"

@@ -87,6 +87,7 @@
       "task": "build",
       "programName": "ricochet",
       "entryFile": "ricohet/ricochet.asm",
+      "runProgram": "out/ricochet.d64",
       "group": "build",
       "generatedAssets": [
         "ricohet/title.bitmap",

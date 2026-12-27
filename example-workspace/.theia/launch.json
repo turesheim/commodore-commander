@@ -56,7 +56,7 @@
       "request": "launch",
       "name": "Ricochet!",
       "preLaunchTask": "Commodore Commander: Build ricochet",
-      "program": "${workspaceFolder}/out/ricochet.prg",
+      "program": "${workspaceFolder}/out/ricochet.d64",
       "debugInfo": "${workspaceFolder}/out/ricochet.dbg",
       "sourceRoot": "${workspaceFolder}/ricohet",
       "stopOnEntry": false,
@@ -67,8 +67,8 @@
           "-mouse",
           "-controlport1device",
           "3",
-          "-autostartprgmode",
-          "1"
+          "+drive8truedrive",
+          "-trapdevice8"
         ]
       }
     },

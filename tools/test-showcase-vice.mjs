@@ -20,7 +20,7 @@ function address(name, offset = 0) {
   return hex(symbols.get(name) + offset);
 }
 
-function monitor(commands, cycles) {
+function monitor(commands, cycles, verify, trueDrive = false) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'cc-vice-'));
   try {
     writeFileSync(path.join(cwd, 'test.mon'), commands.join('\n') + '\n');
@@ -29,7 +29,11 @@ function monitor(commands, cycles) {
       '-default', '-console', '-model', 'c64', '-mouse', '-controlport1device', '2',
       '-paddles1inputmouse', '-warp', '+sound', '-initbreak', '0x' + address('demo_input'),
       '-moncommands', 'test.mon', '-monlog', '-monlogname', 'test.log',
-      '-autostartprgmode', '1', '-limitcycles', String(cycles), '-autostart', base + '.prg'
+      '-limitcycles', String(cycles + 15000000),
+      // Inject the boot PRG so the real 1541 test spends its time on level reads.
+      ...(trueDrive
+        ? ['-drive8truedrive', '+trapdevice8', '-8', base + '.d64', '-autostartprgmode', '1', '-autostart', base + '.prg']
+        : ['+drive8truedrive', '-trapdevice8', '-autostart', base + '.d64'])
     ], { cwd, encoding: 'utf8', timeout: 120000,
       env: { ...process.env, SDL_VIDEODRIVER: 'dummy', SDL_AUDIODRIVER: 'dummy' } });
     if (result.error) throw result.error;
@@ -37,14 +41,37 @@ function monitor(commands, cycles) {
     if (result.status !== 0 && !/cycle limit|limit of .*cycles/i.test(result.stdout + result.stderr)) {
       throw Error((result.stdout + result.stderr).slice(-1000));
     }
+    verify?.(cwd);
     return readFileSync(path.join(cwd, 'test.log'), 'latin1');
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
 }
 
+function diskMusic() {
+  const commands = ['delete 1', 'break ' + address('demo_screen_ready'), 'break ' + address('level_error'),
+    'trace exec ' + address('loading_music_tick'), 'trace exec ' + address('music_tick')];
+  const sequence = [1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10];
+  const current = address('CurrentLevel');
+  for (let i = 0; i < sequence.length; i++) {
+    commands.push('> ' + address('demoFramesLeft') + ' 01 00', 'x', 'm ' + current + ' ' + current);
+  }
+  commands.push('quit');
+  const log = monitor(commands, 60000000, undefined, true);
+  const levels = Array.from(log.matchAll(new RegExp('>C:' + address('CurrentLevel') + '  (..)', 'gi')),
+    m => parseInt(m[1], 16));
+  assert.deepEqual(levels, sequence);
+  const ticks = Array.from(log.matchAll(/Trace  exec .*\r?\n\.C:.*JSR.*? (\d+)\s*$/gm), m => Number(m[1]));
+  assert.ok(ticks.length > 500, 'Expected full 1541 transfer times');
+  const longest = Math.max(...ticks.slice(1).map((cycle, i) => cycle - ticks[i]));
+  console.log('1541 level changes:', ticks.length, 'music calls, longest interval', longest, 'cycles');
+  assert.ok(longest < 1.5 * 312 * 63, 'Music interval exceeded 1.5 PAL frames during disk loading');
+}
+
 function intro() {
-  const log = monitor(['delete 1', 'trace exec ' + address('music_tick'), 'trace store d002 d007', 'x'], 50000000);
+  // Keep this continuous timing benchmark on a single screen. Test real dwell times separately.
+  const log = monitor(['delete 1', '> ' + address('demoFramesLeft') + ' ff ff',
+    'trace exec ' + address('music_tick'), 'trace store d002 d007', 'x'], 50000000);
   const ticks = Array.from(log.matchAll(/Trace  exec .*\r?\n\.C:.*JSR.*? (\d+)\s*$/gm), m => Number(m[1]));
   const writes = Array.from(log.matchAll(/Trace store d00(\d).*\r?\n.*?A:(\w+).*? (\d+)\s*$/gm),
     m => ({ reg: Number(m[1]), value: parseInt(m[2], 16), cycle: Number(m[3]) }));
@@ -75,6 +102,83 @@ function intro() {
   }
   for (const ball of positions) assert.ok(ball.size > 100, 'Insufficient intro movement');
   console.log('2000 PAL frames, maximum music deviation ' + jitter + ' cycles, no late writes or overlaps');
+}
+
+// Inspect the real 6502 output before animation can change any bricks.
+function verifyLevelBuffers(cwd) {
+  const screens = [
+    ['intro', 5, 116, 103, 128], ['breakout', 55, 116, 79],
+    ['dig-dug', 67, 116, 79], ['flowers', 48, 116, 87],
+    ['pac-man', 101, 116, 79], ['three-balls', 55, 116, 79],
+    ['invaders', 84, 20, 71, 128], ['ladybug', 81, 20, 87],
+    ['block-drop', 56, 20, 71], ['sky-girders', 50, 20, 71], ['star-swarm', 47, 20, 71]
+  ];
+  screens.forEach(([name, bricks, x, y, mask = 0], i) => {
+    const { cells } = JSON.parse(readFileSync('example-workspace/ricohet/graphics/' + name + '.screen', 'utf8'));
+    if (i > 0) {
+      const field = cells.filter((_, index) => index % 40 < 25);
+      for (const code of [0x8c, 0x8e]) {
+        assert.ok(field.some(cell => cell.character === code), name + ' missing pickup ' + hex(code, 2));
+      }
+    }
+    const expected = Buffer.from([...cells.map(c => c.character), ...cells.map(c => c.color | mask), bricks, x, y]);
+    assert.deepEqual(readFileSync(path.join(cwd, 'level' + i)), expected, 'Unpacked ' + name);
+  });
+  console.log('All eleven unpacked screens match the source cells, colour masks and level metadata');
+}
+
+function demoSequence() {
+  const sequence = [0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 1, 0, 2];
+  const commands = ['delete 1', 'break ' + address('demo_screen_ready'),
+    'trace exec ' + address('demo_input_continue')];
+  const read = name => commands.push('m ' + address(name) + ' ' + address(name));
+  for (let i = 0; i < sequence.length; i++) {
+    if (i) commands.push('x');
+    if (sequence.indexOf(sequence[i]) === i) {
+      commands.push('bsave "level' + sequence[i] + '" 0 1400 1bd2');
+    }
+    read('CurrentLevel');
+    read('BallCount');
+    commands.push('m d015 d015');
+    if (sequence[i]) {
+      read('diskBusy');
+      read('diskPulse');
+      commands.push('m d020 d020');
+      read('StartingXPosition');
+      read('StartingYPosition');
+      commands.push('m d002 d002', 'm d003 d003');
+    }
+    read('sidscore_selected_tune');
+    // Run a full intro and level, then shorten the remaining waits.
+    if (i >= 2) commands.push('> ' + address('demoFramesLeft') + ' 01 00');
+  }
+  // Drive port 1 fire low during a level demo, just as a mouse click would.
+  // Finish the transition IRQ before checking input on the next frame.
+  commands.push('break ' + address('start_loop'), 'x', '> dc03 10', '> dc01 00', 'x');
+  read('CurrentLevel');
+  read('BallCount');
+  read('sidscore_selected_tune');
+  commands.push('quit');
+  const log = monitor(commands, 80000000, verifyLevelBuffers);
+  const registers = addr => Array.from(log.matchAll(new RegExp('>C:' + addr + '  (..)', 'gi')),
+    m => parseInt(m[1], 16));
+  const values = name => registers(address(name));
+  assert.deepEqual(values('CurrentLevel'), [...sequence, 1]);
+  assert.deepEqual(values('BallCount'), [...sequence.map(level => level ? 1 : 3), 1]);
+  assert.deepEqual(registers('d015'), sequence.map(level => level ? 0xc3 : 0xcf));
+  const levels = sequence.filter(Boolean);
+  assert.deepEqual(values('diskBusy'), levels.map(() => 0));
+  assert.ok(values('diskPulse').every(ticks => ticks > 0), 'Expected the loading pulse during disk reads');
+  assert.deepEqual(registers('d020').map(value => value & 15), levels.map(() => 0));
+  assert.deepEqual(registers('d002'), values('StartingXPosition'));
+  assert.deepEqual(registers('d003'), values('StartingYPosition'));
+  assert.deepEqual(values('sidscore_selected_tune'), [...sequence.map(() => 1), 2]);
+  const screens = log.split('>C:' + address('CurrentLevel'));
+  const frames = i => (screens[i].match(/Trace  exec/g) ?? []).length;
+  // The input that triggers a switch belongs to the new screen.
+  assert.equal(frames(1) - 1, 1500);
+  assert.equal(frames(2), 1500);
+  console.log('30-second intro and level, all demo transitions, wraparound and fire to start passed');
 }
 
 function gameplay() {
@@ -142,10 +246,12 @@ function gameplay() {
     balls();
     read('sfx_claim', 4);
   }
-  const transitions = [2, 3, 4, 5, 1, 2]; // Include wraparound and the next level.
+  const transitions = [2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2]; // Include wraparound and the next level.
   for (let i = 0; i < transitions.length; i++) {
     run('advance_level');
     read('CurrentLevel');
+    read('BrickCount');
+    if (transitions[i] === 4) read('StartingXPosition', 2);
     read('sidscore_selected_tune');
   }
   set('wHudHiScore', '01 00');
@@ -162,6 +268,9 @@ function gameplay() {
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
   }
   assert.deepEqual(values(address('CurrentLevel')), transitions);
+  assert.deepEqual(values(address('BrickCount')), [67, 48, 101, 55, 84, 81, 56, 50, 47, 55, 67]);
+  assert.deepEqual(values(address('StartingXPosition')), [116]);
+  assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
   assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 1, 2, 5, 4, 4, 1]);
   assert.deepEqual(values(address('sfx_claim'), 3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 11, 11, 0, 8, 6]);
   const counts = [3, 1, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 3, 1, 1, 1, 1, 3];
@@ -324,6 +433,29 @@ function physics() {
   expect('surviving ball keeps flags and animation', first, 110, 120, 16, -32, 0, 0, 4, 6);
   expect('surviving ball keeps fractional position', address('fracX', 8), 12, 7);
   expect('last ball remains active', address('BallCount'), 1);
+
+  // Send the ball into the same face to check pickups, stacking and expiry.
+  commands.push('fill 0400 07e7 20');
+  set(address('BrickCount'), 20);
+  set(address('wHudScore'), 0, 0);
+  function hit(code) {
+    set('054a', code, code + 1);
+    history(1, 86, 110);
+    ball(1, 90, 111, 64, 16, 0, 0, 0);
+    call('check_brick_collision');
+  }
+  hit(0x8c);
+  hit(0x8e);
+  expect('drill pickup', address('drillHits'), 3);
+  expect('double pickup', address('doubleHits'), 8);
+  for (let i = 1; i <= 9; i++) {
+    hit(0x80);
+    expect('drill bounce on hit ' + i, first, i <= 3 ? 90 : 86, 111, i <= 3 ? 64 : -64);
+  }
+  expect('drill counter expired', hex(0x400 + 40 * 16 + 37), 0x30);
+  expect('double counter expired', hex(0x400 + 40 * 18 + 37), 0x30);
+  expect('eight doubled hits and three singles', address('wHudScore'), 0x19, 0);
+  expect('only one brick consumed per hit', address('BrickCount'), 9);
   commands.push('quit');
   const log = monitor(commands, 15000000);
   const rows = [...log.matchAll(/^>C:([a-f0-9]+)  (.*)$/gim)];
@@ -384,4 +516,6 @@ function busyFrames() {
 physics();
 busyFrames();
 intro();
+diskMusic();
+demoSequence();
 gameplay();
