@@ -45,16 +45,21 @@ the VIC-II bitmap mode and copying colour RAM.
 
 ## Change the artwork
 
-Save the screen or character set, then rebuild and relaunch. The
-`CCScreen` and `CCCharset` macros read the saved files directly.
-Use the sprite editor’s export button for the ball animation.
+Save the screen, character set or sprite, then rebuild and relaunch.
+The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 
 | Editor document | Build input | Where to see the result |
 | --- | --- | --- |
 | [intro.screen](graphics/intro.screen) | Saved screen | Automatic demo after the title |
 | [level-1.screen](graphics/level-1.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
-| [ball.sprite](graphics/ball.sprite) | **.SPR Sheet** to `ball.spr` | Twelve multicolour animation frames |
+| [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
+| [logo-swoosh.sprite](graphics/logo-swoosh.sprite) and [logo-ball.sprite](graphics/logo-ball.sprite) | First frame | Two layers of the logo |
+| [ball.sprite](graphics/ball.sprite) | All frames | Twelve multicolour animation frames |
+
+The game doubles the paddle width in hardware and overlays the two logo
+layers. Edit the first frame of each static sprite. The sprite layout
+and frame selection live in [library/sprites.asm](library/sprites.asm).
 
 All seven levels use the same workflow. Choose a screen from [level 2](graphics/level-2.screen), [level 3](graphics/level-3.screen), [level 4](graphics/level-4.screen), [level 5](graphics/level-5.screen), [level 6](graphics/level-6.screen) or [level 7](graphics/level-7.screen)
 and save your edits. The ball’s starting position

@@ -206,7 +206,7 @@ export class KickAssemblerBuilderContribution
     const resourceUri = this.getCurrentKickAssemblerResource();
     if (!resourceUri) {
       this.messageService.warn(
-        'Open an ASM, screen, character set or SIDScore file before selecting a build profile.'
+        'Open an ASM, screen, sprite, character set or SIDScore file before selecting a build profile.'
       );
       return;
     }
@@ -474,7 +474,7 @@ export class KickAssemblerBuilderContribution
       return false;
     }
 
-    if (!['.asm', '.sidscore', '.screen', '.charset'].includes(resourceUri.path.ext.toLowerCase())) {
+    if (!['.asm', '.sidscore', '.screen', '.charset', '.sprite'].includes(resourceUri.path.ext.toLowerCase())) {
       return false;
     }
 

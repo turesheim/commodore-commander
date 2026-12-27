@@ -1,9 +1,10 @@
-# CCScreen and CCCharset for Kick Assembler
+# CCScreen, CCCharset and CCSprite for Kick Assembler
 
 The IDE ships the compiled plugin in
 `packages/theia-extension/assets/kickassembler/cc-screen.jar`. It works
-independently of SIDScore. See the [screen editor guide](../../bundled-docs/screen-editor-format.md#use-a-screen-in-kick-assembler)
-and [character set guide](../../bundled-docs/character-set-format.md#use-a-character-set-in-kick-assembler)
+independently of SIDScore. See the [screen editor guide](../../bundled-docs/screen-editor-format.md#use-a-screen-in-kick-assembler),
+[character set guide](../../bundled-docs/character-set-format.md#use-a-character-set-in-kick-assembler)
+and [sprite guide](../../bundled-docs/sprite-editor-format.md#use-sprites-in-kick-assembler)
 for the macro arguments.
 
 To rebuild with JDK 21, install Gson once with

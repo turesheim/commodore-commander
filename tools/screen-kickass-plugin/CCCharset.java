@@ -2,7 +2,6 @@
 package net.resheim.cc.kickass;
 
 import java.io.IOException;
-import java.util.HexFormat;
 import kickass.plugins.interf.general.IEngine;
 import kickass.plugins.interf.general.IValue;
 import kickass.plugins.interf.macro.IMacro;
@@ -42,17 +41,7 @@ public final class CCCharset implements IMacro {
       var glyphs = data.getAsJsonArray();
       byte[] bytes = new byte[count * ROWS];
       for (int i = first; i < first + count; i++) {
-        var glyph = glyphs.get(i);
-        if (!glyph.isJsonPrimitive() || !glyph.getAsJsonPrimitive().isString()
-            || glyph.getAsString().length() != ROWS * 2) {
-          throw new IllegalArgumentException("expected 16 hex digits for glyph " + i);
-        }
-        try {
-          byte[] rows = HexFormat.of().parseHex(glyph.getAsString());
-          System.arraycopy(rows, 0, bytes, (i - first) * ROWS, ROWS);
-        } catch (IllegalArgumentException e) {
-          throw new IllegalArgumentException("invalid hex digits for glyph " + i, e);
-        }
+        AssetDocument.copyHex(glyphs.get(i), "glyph " + i, bytes, (i - first) * ROWS, ROWS);
       }
       return bytes;
     } catch (IOException | RuntimeException e) {

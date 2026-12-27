@@ -19,8 +19,8 @@ import {
 
 import { DEFAULT_KICK_ASSEMBLER_EXCLUDED_DIRECTORY_NAMES } from '../project/kick-assembler-source-discovery.ts';
 
-const GRAPHICS_PLUGIN = /^\s*\.plugin\s+"net\.resheim\.cc\.kickass\.CC(?:Screen|Charset)"/u;
-const GRAPHICS_CALL = /^\s*:?CC(?:Screen|Charset)\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*[,)]/u;
+const GRAPHICS_PLUGIN = /^\s*\.plugin\s+"net\.resheim\.cc\.kickass\.CC(?:Screen|Charset|Sprite)"/u;
+const GRAPHICS_CALL = /^\s*:?CC(?:Screen|Charset|Sprite)\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*[,)]/u;
 const SID_SCORE_DIRECTIVE = /^\s*\/\/\s*@sidscore\b/iu;
 const SID_SCORE_MACRO = /^\s*SIDScore\s*\(/u;
 const SID_SCORE_CALL = /^\s*SIDScore\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*,\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*,\s*(\$[0-9a-fA-F]+|[0-9]+)\s*\)\s*(?:\/\/.*)?$/u;
@@ -630,7 +630,7 @@ function selectAffectedPrograms(
   if (affectedPrograms.length > 0) {
     return affectedPrograms;
   }
-  return ['.sidscore', '.screen', '.charset'].includes(path.extname(changedPath).toLowerCase()) ? [] : programs;
+  return ['.sidscore', '.screen', '.charset', '.sprite'].includes(path.extname(changedPath).toLowerCase()) ? [] : programs;
 }
 
 function selectNamedPrograms(
