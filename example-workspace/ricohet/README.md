@@ -45,23 +45,22 @@ the VIC-II bitmap mode and copying colour RAM.
 
 ## Change the artwork
 
-Open an editor document below, save your change, then use its export buttons
-to replace the corresponding files in `graphics/`. Rebuild and relaunch.
-The assembler reads the binary exports. Saving the editor document alone
-preserves your edits but leaves the running artwork unchanged.
+Save a screen in the screen editor, then rebuild and relaunch. The
+`CCScreen` plugin reads the saved file directly. The shared character set
+and sprite sheet still use the editor export buttons.
 
-| Editor document | Export | Where to see the result |
+| Editor document | Build input | Where to see the result |
 | --- | --- | --- |
-| [intro.screen](graphics/intro.screen) | **.SCR** and **.COL** to `intro.scr` and `intro.col` | Automatic demo after the title |
-| [level-1.screen](graphics/level-1.screen) | **.SCR** and **.COL** to `level-1.scr` and `level-1.col` | First playable level |
+| [intro.screen](graphics/intro.screen) | Saved screen | Automatic demo after the title |
+| [level-1.screen](graphics/level-1.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | **.64C** to `itema.64c` | Shared glyphs across all screens |
 | [ball.sprite](graphics/ball.sprite) | **.SPR Sheet** to `ball.spr` | Twelve multicolour animation frames |
 
 All seven levels use the same workflow. Choose a screen from [level 2](graphics/level-2.screen), [level 3](graphics/level-3.screen), [level 4](graphics/level-4.screen), [level 5](graphics/level-5.screen), [level 6](graphics/level-6.screen) or [level 7](graphics/level-7.screen)
-and export the matching `.scr` and `.col` files. The ball’s starting position
-is set separately in each `emit_screen` call in [ricochet.asm](ricochet.asm).
+and save your edits. The ball’s starting position
+is set separately in each `level_data` call in [ricochet.asm](ricochet.asm).
 
-For a first change, recolour a few cells in the intro and export **.COL**.
+For a first change, recolour a few cells in the intro and save.
 Changing colours leaves the collision codes intact. Keep screens at 40 × 25
 and retain all twelve ball frames. Each screen stores a copy of the glyphs
 for preview. Import the updated character set into all screens if you change

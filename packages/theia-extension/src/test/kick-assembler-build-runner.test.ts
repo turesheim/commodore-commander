@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
 import type { KickAssemblerBuildProgram } from '@commodore-commander/language-support';
-import { createKickAssemblerProgramInvocation } from '../node/kick-assembler-build-runner';
+import {
+  createDefaultScreenDocument, serializeScreenDocument, setScreenCell
+} from '../common/commodore-screen-format';
+import {
+  createKickAssemblerProgramInvocation, getBundledKickAssemblerJarPath, runKickAssemblerProgram
+} from '../node/kick-assembler-build-runner';
 
 const program: KickAssemblerBuildProgram = {
   name: 'game',
@@ -57,4 +64,41 @@ test('SIDScore module builds pass source, placement, and generated ASM path to t
   assert.deepEqual(invocation.args.slice(classpathIndex + 3, classpathIndex + 5), [
     program.entryPath, '-odir'
   ]);
+});
+
+test('CCScreen emits native screen bytes without SIDScore and rejects incomplete screens', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-screen-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entryPath = path.join(root, 'test.asm');
+  const source = path.join(root, 'title.screen');
+  const screen = setScreenCell(
+    createDefaultScreenDocument('Title', { columns: 2, rows: 1 }),
+    0, 0, { character: 255, color: 10 }
+  );
+  await writeFile(source, serializeScreenDocument(screen));
+  await writeFile(entryPath, [
+    '.plugin "net.resheim.cc.kickass.CCScreen"',
+    '*=$2000',
+    'CCScreen("title.screen")',
+    'CCScreen("title.screen", "codes")',
+    'CCScreen("title.screen", "colors", $80)'
+  ].join('\n'));
+  const build = {
+    ...program, entryPath, javaRuntime: 'java', usesScreenPlugin: true,
+    kickAssemblerJar: getBundledKickAssemblerJarPath(),
+    outputDirectoryPath: root, workingDirectoryPath: root
+  };
+  let output = '';
+  const run = () => runKickAssemblerProgram(build, {
+    onOutput: (_, chunk) => { output += chunk; }
+  });
+  const result = await run();
+  assert.equal(result.succeeded, true, output);
+  assert.ok(!result.args.some(arg => arg.includes('sidscore')));
+  assert.deepEqual([...await readFile(path.join(root, 'test.prg'))],
+    [0, 32, 255, 32, 10, 1, 255, 32, 138, 129]);
+  await writeFile(source, JSON.stringify({ ...screen, cells: [] }));
+  output = '';
+  assert.equal((await run()).succeeded, false);
+  assert.match(output, /title\.screen.*expected 2 cells/);
 });

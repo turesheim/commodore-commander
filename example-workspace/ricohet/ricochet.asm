@@ -8,6 +8,7 @@
     - Torkild U. Resheim, tur@itema.no
 */
 
+.plugin "net.resheim.cc.kickass.CCScreen"
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
 SIDScore("Ricochet.sidscore", "Score", $3000)
 .var titleScreenBinary = LoadBinary("title.koa", BF_KOALA)
@@ -788,48 +789,52 @@ paddle_color_apply:
  LOAD DATA
 *******************************************************************************/
 
-// Export screen codes and colour RAM separately from the screen editor.
-// Retain the original dump's high bits and three gameplay metadata bytes.
-.macro emit_screen(name, highBits, bricks, startX, startY) {
-    .var codes = LoadBinary("graphics/" + name + ".scr")
-    .var colors = LoadBinary("graphics/" + name + ".col")
-    .if (codes.getSize() != 1000 || colors.getSize() != 1000) .error "Expected a 40 x 25 screen"
-    .fill 1000, codes.get(i)
-    .fill 1000, colors.uget(i) | highBits
+// Each screen supplies 1000 codes and 1000 colours. Keep the original
+// colour high bits and append the game-specific level data separately.
+.macro level_data(screenStart, bricks, startX, startY) {
+    .if (* - screenStart != 2000) .error "Expected a 40 x 25 screen"
     .byte bricks, startX, startY
 }
 
 * = * "Level Data - Level 2"
 level2_chars:
-    emit_screen("level-2", $00, 81, 20, 87)
+    CCScreen("graphics/level-2.screen")
+    level_data(level2_chars, 81, 20, 87)
 
 * = * "Level Data - Level 3"
 level3_chars:
-    emit_screen("level-3", $00, 55, 116, 79)
+    CCScreen("graphics/level-3.screen")
+    level_data(level3_chars, 55, 116, 79)
 
 * = * "Level Data - Level 4"
 level4_chars:
-    emit_screen("level-4", $00, 48, 116, 87)
+    CCScreen("graphics/level-4.screen")
+    level_data(level4_chars, 48, 116, 87)
 
 * = * "Level Data - Level 5"
 level5_chars:
-    emit_screen("level-5", $00, 57, 116, 79)
+    CCScreen("graphics/level-5.screen")
+    level_data(level5_chars, 57, 116, 79)
 
 *=$0900 "Level Data - Intro"
 level0_chars:
-    emit_screen("intro", $80, 5, 116, 103)
+    CCScreen("graphics/intro.screen", "both", $80)
+    level_data(level0_chars, 5, 116, 103)
 
 * = * "Level Data - Level 1"
 level1_chars:
-    emit_screen("level-1", 0, 55, 116, 79)
+    CCScreen("graphics/level-1.screen")
+    level_data(level1_chars, 55, 116, 79)
 
 *=$9000 "Level Data - Level 6"
 level6_chars:
-    emit_screen("level-6", $80, 64, 116, 103)
+    CCScreen("graphics/level-6.screen", "both", $80)
+    level_data(level6_chars, 64, 116, 103)
 
 * = * "Level Data - Level 7"
 level7_chars:
-    emit_screen("level-7", $80, 84, 20, 71)
+    CCScreen("graphics/level-7.screen", "both", $80)
+    level_data(level7_chars, 84, 20, 71)
 
 // Use <> (low byte) and > (high byte) to extract addresses
 level_chars_lo:  .byte <level0_chars, <level1_chars, <level2_chars, <level3_chars, <level4_chars, <level5_chars, <level6_chars, <level7_chars

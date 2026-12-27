@@ -181,6 +181,7 @@ function verifyPackageLayout(layout) {
     [path.join(layout.appResourcesDir, 'lib', 'frontend', 'index.html'), 'packaged frontend'],
     [path.join(layout.appResourcesDir, 'plugins'), 'packaged plugins'],
     [layout.kickAssemblerJarPath, 'packaged Kick Assembler jar'],
+    [path.join(path.dirname(layout.kickAssemblerJarPath), 'cc-screen.jar'), 'packaged screen plugin'],
     [layout.sidScoreCliJarPath, 'packaged SIDScore jar'],
     [layout.sidScorePluginJarPath, 'packaged SIDScore KickAssembler plugin jar']
   ];
