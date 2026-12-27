@@ -20,13 +20,29 @@ test('embedded transport probe rejects stock VICE unknown option output', async 
   assert.equal(supportsEmbeddedTransport(vice), false);
 });
 
-test('embedded transport probe accepts VICE binaries with patched option support', async () => {
+test('embedded transport probe rejects ordinary output and incompatible greetings', async () => {
+  for (const output of [
+    'VICE 3.10',
+    'CCV1 {"type":"hello","protocol":"other"}',
+    'CCV1 {"type":"status","state":"running"}'
+  ]) {
+    const vice = await writeExecutable('stock-vice', ['#!/bin/sh', `echo '${output}'`]);
+    assert.equal(supportsEmbeddedTransport(vice), false);
+  }
+});
+
+test('embedded transport probe rejects a failed launch', () => {
+  assert.equal(supportsEmbeddedTransport(path.join(os.tmpdir(), 'cc-nonexistent-vice')), false);
+});
+
+test('embedded transport probe accepts the patched runtime handshake', async () => {
   const vice = await writeExecutable(
     'patched-vice',
     [
       '#!/bin/sh',
-      'echo "Usage: x64sc [options]"',
-      'echo "  -cc-embed"',
+      '[ "$1" = "-cc-embed" ] && [ "$2" = "-version" ] || exit 1',
+      `echo 'CCV1 {"type":"hello","protocol":"commodore-vice-embed-v1"}'`,
+      'echo "VICE 3.10"',
       'exit 0'
     ]
   );
