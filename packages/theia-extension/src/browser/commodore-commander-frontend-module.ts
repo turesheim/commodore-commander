@@ -156,6 +156,7 @@ import { KickAssemblerBuilderContribution } from './kick-assembler-builder-contr
 import {
   KickAssemblerBuildTaskContribution
 } from './kick-assembler-build-task-contribution';
+import { AssetRenameContribution } from './asset-rename-contribution';
 import { KickAssemblerEditorLookupContribution } from './kick-assembler-editor-lookup-contribution';
 import { KickAssemblerLanguageContribution } from './kick-assembler-language-contribution';
 import { KickAssemblerOutlineContribution } from './kick-assembler-outline-contribution';
@@ -525,6 +526,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     .inSingletonScope();
   bindViewContribution(bind, SidScoreProtocolLogContribution);
   bind(FrontendApplicationContribution).toService(SidScoreProtocolLogContribution);
+  bind(FrontendApplicationContribution).to(AssetRenameContribution).inSingletonScope();
   bind(KickAssemblerEditorLookupContribution).toSelf().inSingletonScope();
   bind(FrontendApplicationContribution).toService(KickAssemblerEditorLookupContribution);
   bind(KickAssemblerOutlineContribution).toSelf().inSingletonScope();

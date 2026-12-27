@@ -189,6 +189,7 @@ export class CommodoreScreenContribution
 
     try {
       const options: CommodoreScreenWidgetOptions = {
+        kind: 'navigatable',
         uri: uri.toString()
       };
       const widget = await this.widgetManager.getOrCreateWidget<

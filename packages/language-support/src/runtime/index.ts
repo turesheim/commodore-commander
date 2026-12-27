@@ -54,6 +54,7 @@ export {
   isCommodoreMachineProfileId,
   resolveCommodoreMachineProfileId
 } from '../machines/commodore-machine-profiles.ts';
+export { assetPathEdits } from '../features/asset-refactoring.ts';
 export { assetHelp, assetHover, assetLinks, assetPathContext } from '../features/kick-assembler-assets.ts';
 export {
   provideKickAssemblerCompletions

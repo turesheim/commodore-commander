@@ -1,3 +1,4 @@
+import { relativeAssetPath } from './asset-move';
 import * as React from 'react';
 
 import {
@@ -73,6 +74,7 @@ export const COMMODORE_SCREEN_WIDGET_FACTORY_ID =
   'commodore-commander.screen-editor';
 
 export interface CommodoreScreenWidgetOptions {
+  readonly kind: 'navigatable';
   readonly uri: string;
 }
 
@@ -153,6 +155,11 @@ export class CommodoreScreenWidget extends ReactWidget {
       },
       onDirtyChanged: this.dirtyChangedEmitter.event,
       onContentChanged: this.contentChangedEmitter.event,
+      createSnapshot: () => ({ value: JSON.stringify(this.document) }),
+      applySnapshot: (snapshot: Saveable.Snapshot) => {
+        const value = Saveable.Snapshot.read(snapshot);
+        if (value) this.markChanged(JSON.parse(value));
+      },
       save: () => this.save(),
       saveAs: (options: SaveAsOptions) => this.saveAs(options),
       filters: () => ({
@@ -245,7 +252,7 @@ export class CommodoreScreenWidget extends ReactWidget {
 
   async saveAs(options: SaveAsOptions): Promise<void> {
     const font = this.fontUri();
-    if (font) this.document.characterSet.source = relativeFontPath(options.target, font);
+    if (font) this.document.characterSet.source = relativeAssetPath(options.target.parent, font);
     this.resourceUri = options.target;
     this.title.label = options.target.path.base;
     this.title.caption = options.target.toString();
@@ -499,6 +506,16 @@ export class CommodoreScreenWidget extends ReactWidget {
     });
   }
 
+  async updateFontReference(rewrite: (path: string) => string | undefined): Promise<void> {
+    const source = this.document.characterSet.source;
+    const next = source && rewrite(source);
+    if (!next || next === source) return;
+    // Keep unsaved screen edits and the existing dirty state.
+    this.document.characterSet.source = next;
+    this.watchFont();
+    await this.refreshFont();
+  }
+
   private fontUri(): URI | undefined {
     const source = this.document.characterSet.source;
     return source ? this.resourceUri?.parent.resolve(source).normalizePath() : undefined;
@@ -556,7 +573,7 @@ export class CommodoreScreenWidget extends ReactWidget {
     });
     const characterSet = parseCharacterSetDocument(content.value);
     if (link && this.resourceUri) {
-      this.markChanged(linkScreenCharacterSet(this.document, relativeFontPath(this.resourceUri, source), characterSet));
+      this.markChanged(linkScreenCharacterSet(this.document, relativeAssetPath(this.resourceUri.parent, source), characterSet));
       return;
     }
     this.selectedColor = characterSet.colors.foreground;
@@ -2383,14 +2400,3 @@ const iconButtonStyle: React.CSSProperties = {
   padding: 0,
   width: '32px'
 };
-
-function relativeFontPath(screen: URI, font: URI): string {
-  let folder = screen.parent;
-  let prefix = '';
-  while (!folder.relative(font)) {
-    if (folder.isEqual(folder.parent)) throw new Error('Choose a font on the same file system.');
-    folder = folder.parent;
-    prefix += '../';
-  }
-  return prefix + folder.relative(font)!.toString();
-}

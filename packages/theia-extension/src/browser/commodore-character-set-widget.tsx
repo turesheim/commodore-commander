@@ -52,6 +52,7 @@ export const COMMODORE_CHARACTER_SET_WIDGET_FACTORY_ID =
   'commodore-commander.character-set-editor';
 
 export interface CommodoreCharacterSetWidgetOptions {
+  readonly kind: 'navigatable';
   readonly uri: string;
 }
 
@@ -122,6 +123,11 @@ export class CommodoreCharacterSetWidget extends ReactWidget {
       },
       onDirtyChanged: this.dirtyChangedEmitter.event,
       onContentChanged: this.contentChangedEmitter.event,
+      createSnapshot: () => ({ value: JSON.stringify(this.document) }),
+      applySnapshot: (snapshot: Saveable.Snapshot) => {
+        const value = Saveable.Snapshot.read(snapshot);
+        if (value) this.markChanged(JSON.parse(value));
+      },
       save: () => this.save(),
       saveAs: (options: SaveAsOptions) => this.saveAs(options),
       filters: () => ({
