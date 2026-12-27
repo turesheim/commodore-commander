@@ -4,7 +4,7 @@ In 2020, a few engineers at Itema AS built this C64 game for fun during a
 hackathon. It grew into a Commodore Commander showcase that you can play,
 debug and change.
 
-Steer the paddle to keep the ball in play and clear seven screens of bricks.
+Steer the paddle to keep the ball in play and clear five screens of bricks.
 Hit near the centre for a straight rebound or near an edge for an angled
 shot. Move the paddle at impact to add spin. Press fire as the ball lands
 for a stronger bounce. Some bricks widen the paddle, attract the ball or
@@ -58,7 +58,7 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | Editor document | Build input | Where to see the result |
 | --- | --- | --- |
 | [intro.screen](graphics/intro.screen) | Saved screen | Automatic demo after the title |
-| [level-1.screen](graphics/level-1.screen) | Saved screen | First playable level |
+| [brick-wall.screen](graphics/brick-wall.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
 | [logo-swoosh.sprite](graphics/logo-swoosh.sprite) and [logo-ball.sprite](graphics/logo-ball.sprite) | First frame | Two layers of the logo |
@@ -68,13 +68,15 @@ The game doubles the paddle width in hardware and overlays the two logo
 layers. Edit the first frame of each static sprite. The sprite layout
 and frame selection live in [library/sprites.asm](library/sprites.asm).
 
-All seven levels use the same workflow. Choose a screen from [level 2](graphics/level-2.screen), [level 3](graphics/level-3.screen), [level 4](graphics/level-4.screen), [level 5](graphics/level-5.screen), [level 6](graphics/level-6.screen) or [level 7](graphics/level-7.screen)
+All five levels use the same workflow. Choose [Brick Wall](graphics/brick-wall.screen),
+[Flowers](graphics/flowers.screen), [Three Balls](graphics/three-balls.screen),
+[Invaders](graphics/invaders.screen) or [Ladybug](graphics/ladybug.screen)
 and save your edits. The ball’s starting position
 is set separately in each `level_data` call in [ricochet.asm](ricochet.asm).
 
 For a first change, recolour a few cells in the intro and save.
 Changing colours leaves the collision codes intact. Keep screens at 40 × 25
-and retain all twelve ball frames. All eight screens link to the shared character set.
+and retain all twelve ball frames. All six screens link to the shared character set.
 Save a glyph change to refresh the open screen previews.
 
 ## Change the sound

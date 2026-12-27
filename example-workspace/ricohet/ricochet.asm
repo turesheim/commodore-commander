@@ -119,7 +119,7 @@ char_index   = (TITLE_BITMAP_ADDR - bank_base) / $0800
 // The number of lives to start with (BCD)
 .const NumberOfLives = 6
 // See at the bottom of the file for the actual levels loaded
-.const NumberOfLevels = 7
+.const NumberOfLevels = 5
 
 .const PaddleFire = %00000100  // Port 1, paddle X
 .const MouseFire  = %00010000  // Port 1, 1351 left button
@@ -816,23 +816,23 @@ irq_animation_end:
 
 * = * "Level Data - Level 2"
 level2_chars:
-    CCScreen("graphics/level-2.screen")
-    level_data(level2_chars, 81, 20, 87)
+    CCScreen("graphics/flowers.screen")
+    level_data(level2_chars, 48, 116, 87)
 
 * = * "Level Data - Level 3"
 level3_chars:
-    CCScreen("graphics/level-3.screen")
-    level_data(level3_chars, 55, 116, 79)
+    CCScreen("graphics/three-balls.screen")
+    level_data(level3_chars, 57, 116, 79)
 
 * = * "Level Data - Level 4"
 level4_chars:
-    CCScreen("graphics/level-4.screen")
-    level_data(level4_chars, 48, 116, 87)
+    CCScreen("graphics/invaders.screen", "both", $80)
+    level_data(level4_chars, 84, 20, 71)
 
 * = * "Level Data - Level 5"
 level5_chars:
-    CCScreen("graphics/level-5.screen")
-    level_data(level5_chars, 57, 116, 79)
+    CCScreen("graphics/ladybug.screen")
+    level_data(level5_chars, 81, 20, 87)
 
 *=$0900 "Level Data - Intro"
 level0_chars:
@@ -841,22 +841,14 @@ level0_chars:
 
 * = * "Level Data - Level 1"
 level1_chars:
-    CCScreen("graphics/level-1.screen")
+    CCScreen("graphics/brick-wall.screen")
     level_data(level1_chars, 55, 116, 79)
 
-*=$9000 "Level Data - Level 6"
-level6_chars:
-    CCScreen("graphics/level-6.screen", "both", $80)
-    level_data(level6_chars, 64, 116, 103)
-
-* = * "Level Data - Level 7"
-level7_chars:
-    CCScreen("graphics/level-7.screen", "both", $80)
-    level_data(level7_chars, 84, 20, 71)
-
 // Use <> (low byte) and > (high byte) to extract addresses
-level_chars_lo:  .byte <level0_chars, <level1_chars, <level2_chars, <level3_chars, <level4_chars, <level5_chars, <level6_chars, <level7_chars
-level_chars_hi:  .byte >level0_chars, >level1_chars, >level2_chars, >level3_chars, >level4_chars, >level5_chars, >level6_chars, >level7_chars
+level_chars_lo:  .byte <level0_chars, <level1_chars, <level2_chars, <level3_chars, <level4_chars, <level5_chars
+level_chars_hi:  .byte >level0_chars, >level1_chars, >level2_chars, >level3_chars, >level4_chars, >level5_chars
+
+.if (* - level_chars_hi != NumberOfLevels + 1) .error "Expected an intro and one entry per level"
 
 .macro LOAD_SCREEN(index) {
     ldx #index

@@ -142,7 +142,8 @@ function gameplay() {
     balls();
     read('sfx_claim', 4);
   }
-  for (let level = 2; level <= 7; level++) {
+  const transitions = [2, 3, 4, 5, 1, 2]; // Include wraparound and the next level.
+  for (let i = 0; i < transitions.length; i++) {
     run('advance_level');
     read('CurrentLevel');
     read('sidscore_selected_tune');
@@ -160,8 +161,8 @@ function gameplay() {
     const pattern = new RegExp('>C:' + addr + '  (?:[0-9a-f]{2} ){' + offset + '}([0-9a-f]{2})', 'gi');
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
   }
-  assert.deepEqual(values(address('CurrentLevel')), [2, 3, 4, 5, 6, 7]);
-  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(6).fill(5), 3, 3, 1, 2, 5, 4, 4, 1]);
+  assert.deepEqual(values(address('CurrentLevel')), transitions);
+  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 1, 2, 5, 4, 4, 1]);
   assert.deepEqual(values(address('sfx_claim'), 3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 11, 11, 0, 8, 6]);
   const counts = [3, 1, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 3, 1, 1, 1, 1, 3];
   assert.deepEqual(values(address('BallCount')), counts);
