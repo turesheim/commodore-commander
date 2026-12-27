@@ -53,6 +53,7 @@ export {
   isCommodoreMachineProfileId,
   resolveCommodoreMachineProfileId
 } from '../machines/commodore-machine-profiles.ts';
+export { assetHelp, assetHover, assetLinks, assetPathContext } from '../features/kick-assembler-assets.ts';
 export {
   provideKickAssemblerCompletions
 } from '../features/kick-assembler-completion.ts';

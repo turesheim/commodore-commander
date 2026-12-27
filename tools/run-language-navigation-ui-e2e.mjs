@@ -41,6 +41,14 @@ async function main() {
     '.namespace ImportCaller {', '#import "lib/global.asm"', 'After:', '  jsr After', '}', '  jsr Imported'
   ].join('\n');
   await fs.writeFile(mainPath, source);
+  const spritesPath = path.join(workspace, 'assets.asm');
+  await fs.mkdir(path.join(workspace, 'art'));
+  await fs.writeFile(path.join(workspace, 'art/ship.sprite'), JSON.stringify({
+    format: 'commodore-commander.sprite', version: 1, data: '00'.repeat(64)
+  }));
+  await fs.writeFile(spritesPath, [
+    '.plugin "net.resheim.cc.kickass.CCSprite"', '*=$2000', 'CCSprite("art/ship.sprite")'
+  ].join('\n'));
   await fs.writeFile(libraryPath, '// Distinct navigation target\n.filenamespace Library\nTarget:\n  rts\n  jsr Game.Second.loop\n');
   await fs.writeFile(path.join(library, 'lib/directions.asm'), '// Imported direction target\n!cross:\n  nop\n');
   await fs.writeFile(path.join(library, 'lib/global.asm'), '// Global import target\nImported:\n  rts\n');
@@ -108,7 +116,7 @@ async function main() {
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       await fs.writeFile(path.join(outputDir, name), Buffer.from(shot.data, 'base64'));
     }
-    async function clickSymbol(needle, leaf, linkedText, expectedLine, targetComment, sourcePath = mainPath) {
+    async function positionToken(needle, leaf, sourcePath) {
       assert.equal(await evaluate(`${api}.openSourceFile(${JSON.stringify(sourcePath)})`), true);
       assert.equal(await evaluate(`${api}.setEditorMarker(${JSON.stringify({ needle, offset: needle.indexOf(leaf) + 1 })})`), true);
       let lastPoint;
@@ -138,6 +146,16 @@ async function main() {
         lastPoint = candidate;
         return stable ? candidate : undefined;
       });
+      return point;
+    }
+    async function clickSymbol(needle, leaf, linkedText, expectedLine, targetComment, sourcePath = mainPath) {
+      const isAsset = expectedLine === undefined;
+      if (isAsset) {
+        // Monaco refreshes link decorations asynchronously after an edit.
+        await until(() => evaluate(`Array.from(document.querySelectorAll('.detected-link')).some(link => link.textContent === ${JSON.stringify(linkedText)})`));
+      }
+      const point = await positionToken(needle, leaf, sourcePath);
+      const selector = isAsset ? '.detected-link-active' : '.goto-definition-link';
       const mac = process.platform === 'darwin';
       // CDP modifier mask: Alt=1, Ctrl=2, Meta=4, Shift=8.
       const modifier = mac ? 4 : 2;
@@ -148,16 +166,21 @@ async function main() {
       try {
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point, modifiers: modifier });
         try {
-          await until(() => evaluate(`Array.from(document.querySelectorAll('.goto-definition-link')).some(link => link.textContent === ${JSON.stringify(linkedText)})`));
+          await until(() => evaluate(`Array.from(document.querySelectorAll('${selector}')).some(link => link.textContent === ${JSON.stringify(linkedText)})`));
         } catch (error) {
           await capture('99-failure.png');
-          console.error(await evaluate(`JSON.stringify({ links: Array.from(document.querySelectorAll('.goto-definition-link')).map(link => link.textContent), cursor: document.getElementById('status-bar-editor-status-cursor-position')?.textContent })`));
+          console.error(await evaluate(`JSON.stringify({ links: Array.from(document.querySelectorAll('${selector}')).map(link => link.textContent), cursor: document.getElementById('status-bar-editor-status-cursor-position')?.textContent })`));
           throw error;
         }
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1, modifiers: modifier });
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1, modifiers: modifier });
       } finally {
         await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, modifiers: 0 });
+      }
+      if (isAsset) {
+        await until(() => evaluate(`Boolean(document.querySelector('.cc-sprite-editor')?.offsetWidth)`));
+        console.log('Sprite link opened the native sprite editor.');
+        return;
       }
       await until(() => evaluate(`document.getElementById('status-bar-editor-status-cursor-position')?.textContent.includes('Ln ${expectedLine},')`));
       if (targetComment) await until(() => evaluate(`Array.from(document.querySelectorAll('.monaco-editor .view-line')).some(line => line.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(targetComment)}))`));
@@ -179,6 +202,35 @@ async function main() {
     await clickSymbol('jsr Imported', 'Imported', 'Imported', 2, 'Global import target');
     await clickSymbol('jsr After', 'After', 'After', 33);
     await capture('04-import-context-definition.png');
+    assert.equal(await evaluate(`${api}.openSourceFile(${JSON.stringify(spritesPath)})`), true);
+    const savedSource = await fs.readFile(spritesPath, 'utf8');
+    const marker = { needle: 'CCSpr', offset: 5 };
+    assert.equal(await evaluate(`${api}.setEditorSource("CCSpr", ${JSON.stringify(marker)})`), true);
+    await evaluate(`${api}.runEditorAction('editor.action.triggerSuggest')`);
+    const suggestion = label => until(() => evaluate(`Array.from(document.querySelectorAll('.suggest-widget .monaco-list-row')).some(el => el.textContent.includes(${JSON.stringify(label)}))`));
+    const pressKey = async (key, windowsVirtualKeyCode) => {
+      for (const type of ['keyDown', 'keyUp']) {
+        await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
+      }
+    };
+    await suggestion('CCSprite');
+    await pressKey('Enter', 13);
+    await suggestion('art');
+    await until(() => evaluate(`Array.from(document.querySelectorAll('.monaco-editor .view-line')).some(line => line.textContent === 'CCSprite("")')`));
+    console.log('Sprite snippet opened path suggestions.');
+    await pressKey('Escape', 27);
+    assert.equal(await evaluate(`${api}.setEditorSource(${JSON.stringify(savedSource)})`), true);
+    const macro = await positionToken('CCSprite("art/ship.sprite")', 'CCSprite', spritesPath);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...macro });
+    await until(() => evaluate(`Array.from(document.querySelectorAll('.monaco-hover')).some(el => el.textContent.includes('firstFrame'))`));
+    console.log('Sprite macro hover showed the frame arguments.');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    assert.equal(await evaluate(`${api}.setEditorMarker({ needle: 'art/ship.sprite', offset: 4 })`), true);
+    await evaluate(`${api}.runEditorAction('editor.action.triggerSuggest')`);
+    await suggestion('ship.sprite');
+    console.log('Sprite path suggested a file in the art directory.');
+    await pressKey('Escape', 27);
+    await clickSymbol('CCSprite("art/ship.sprite")', 'ship.sprite', 'art/ship.sprite', undefined, undefined, spritesPath);
     console.log('Language navigation UI e2e passed: program graphs, external libraries, import scope/order, local and directional targets.');
   } finally {
     clearTimeout(timer);

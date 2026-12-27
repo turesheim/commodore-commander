@@ -28,6 +28,10 @@ import {
 
 import {
   BUNDLED_REFERENCE_ASSET_SPECS,
+  assetHelp,
+  assetHover,
+  assetLinks,
+  assetPathContext,
   buildKickAssemblerFoldingRanges,
   buildKickAssemblerRenamePlan,
   buildKickAssemblerSemanticTokens,
@@ -160,11 +164,38 @@ export class KickAssemblerEditorLookupContribution
     this.registerReferenceHoverWidgets();
 
     this.toDispose.push(
+      monaco.languages.registerLinkProvider(KICK_ASSEMBLER_LANGUAGE_ID, {
+        provideLinks: model => {
+          const uri = new URI(model.uri.toString());
+          if (uri.scheme !== 'file') return { links: [] };
+          return {
+            links: assetLinks(toTextDocumentModel(model)).map(link => ({
+              range: toMonacoRangeFromSource(link.range),
+              url: monaco.Uri.parse(uri.parent.resolve(link.path).normalizePath().toString()),
+              tooltip: 'Open ' + link.path
+            }))
+          };
+        }
+      })
+    );
+
+    this.toDispose.push(
       monaco.languages.registerHoverProvider(
         KICK_ASSEMBLER_LANGUAGE_ID,
         {
           provideHover: async (model, position) => {
-            const context = await this.lookupContextForPosition(model, position);
+            const document = toTextDocumentModel(model);
+            const asset = assetHover(document, toDocumentPosition(position));
+            if (asset) {
+              return {
+                range: toMonacoRangeFromSource(asset.range),
+                contents: [
+                  { value: '```asm\n' + asset.macro.signature + '\n```' },
+                  { value: assetHelp(asset.macro) }
+                ]
+              };
+            }
+            const context = await this.lookupContextForPosition(model, position, document);
             if (!context) {
               return undefined;
             }
@@ -237,17 +268,17 @@ export class KickAssemblerEditorLookupContribution
             }
 
             const document = toTextDocumentModel(model);
-            const index = await this.buildLookupIndexForModel(model, document);
-            const includePathCandidates =
-              await this.collectIncludePathCandidates(new URI(model.uri.toString()));
-            const suggestions = provideKickAssemblerCompletions(
-              document,
-              toDocumentPosition(position),
-              {
-                index,
-                includePathCandidates
-              }
-            ).map(toMonacoCompletionItem);
+            const cursor = toDocumentPosition(position);
+            const uri = new URI(model.uri.toString());
+            const asset = assetPathContext(document, cursor);
+            const options = asset
+              ? { includePathCandidates: await this.collectAssetPathCandidates(uri, asset.directory) }
+              : {
+                  index: await this.buildLookupIndexForModel(model, document),
+                  includePathCandidates: await this.collectIncludePathCandidates(uri)
+                };
+            const suggestions = provideKickAssemblerCompletions(document, cursor, options)
+              .map(toMonacoCompletionItem);
 
             return { suggestions };
           }
@@ -722,12 +753,9 @@ export class KickAssemblerEditorLookupContribution
 
   protected async lookupContextForPosition(
     model: monaco.editor.ITextModel,
-    position: monaco.Position
+    position: monaco.Position,
+    document = toTextDocumentModel(model)
   ): Promise<KickAssemblerLookupContext | undefined> {
-    const document = createTextDocumentModel({
-      uri: model.uri.toString(),
-      text: model.getValue()
-    });
     const documentPosition = toDocumentPosition(position);
     const token = findLookupTokenAtPosition(document, documentPosition);
     if (!token) {
@@ -938,6 +966,27 @@ export class KickAssemblerEditorLookupContribution
     return documents;
   }
 
+  protected async collectAssetPathCandidates(
+    currentUri: URI, prefix: string
+  ): Promise<KickAssemblerIncludePathCandidate[]> {
+    if (currentUri.scheme !== 'file') return [];
+    const directory = prefix ? currentUri.parent.resolve(prefix).normalizePath() : currentUri.parent;
+    try {
+      const stat = await this.fileService.resolve(directory);
+      const candidates = (stat.children ?? []).map(child => ({
+        path: prefix + child.name,
+        isDirectory: child.isDirectory,
+        detail: child.isDirectory ? 'Directory' : 'Asset'
+      }));
+      if (!directory.isEqual(directory.parent)) {
+        candidates.unshift({ path: prefix + '..', isDirectory: true, detail: 'Parent directory' });
+      }
+      return candidates;
+    } catch {
+      return [];
+    }
+  }
+
   protected async collectIncludePathCandidates(
     currentUri: URI
   ): Promise<KickAssemblerIncludePathCandidate[]> {
@@ -1040,6 +1089,12 @@ function toMonacoCompletionItem(
     filterText: item.label
   };
 
+  if (item.snippet) {
+    completion.insertTextRules = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+  }
+  if (item.suggestNext) {
+    completion.command = { id: 'editor.action.triggerSuggest', title: 'Suggest asset paths' };
+  }
   if (item.detail) {
     completion.detail = item.detail;
   }
@@ -1310,6 +1365,10 @@ function toMonacoCompletionItemKind(
   item: KickAssemblerCompletionItem
 ): monaco.languages.CompletionItemKind {
   switch (item.kind) {
+    case 'asset-macro':
+      return monaco.languages.CompletionItemKind.Function;
+    case 'plugin':
+      return monaco.languages.CompletionItemKind.Class;
     case 'directive':
       return monaco.languages.CompletionItemKind.Keyword;
     case 'include-path':

@@ -37,6 +37,26 @@ Mnemonic completions use the bundled 6502 reference. When available, the
 completion detail includes mnemonic descriptions, affected flags, legal
 addressing modes, example syntax, and opcode values.
 
+## Asset macros
+
+Type `CCScreen`, `CCCharset`, `CCSprite` or `SIDScore` at the start of a
+statement and accept the completion. The cursor moves inside the quotes.
+Choose a folder or a matching file, or type `../` to go up one directory.
+Paths are relative to the ASM file containing the call.
+
+Hover over the macro for arguments and the required plugin name. Register
+each plugin once in your main ASM file. Inside `.plugin ""`, press
+**Ctrl+Space** to choose a bundled class.
+
+```asm
+.plugin "net.resheim.cc.kickass.CCSprite"
+* = $2000
+CCSprite("graphics/ship.sprite", 0)
+```
+
+**Cmd+Click** on macOS or **Ctrl+Click** on Windows and Linux opens a
+quoted asset path in its editor. Computed paths cannot be followed this way.
+
 ## Reference Help
 
 Hover over a known Kick Assembler directive, preprocessor directive, 6502

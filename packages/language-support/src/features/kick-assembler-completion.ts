@@ -1,3 +1,4 @@
+import { assetHelp, assetMacros, assetPathContext, insideBlockComment } from './kick-assembler-assets.ts';
 import type { TextDocumentModel } from '../document/text-document-model.ts';
 import type { DocumentPosition, SourceRange } from '../location/source-location.ts';
 import type {
@@ -12,6 +13,8 @@ import {
 } from './kick-assembler-language-facts.ts';
 
 export type KickAssemblerCompletionKind =
+  | 'asset-macro'
+  | 'plugin'
   | 'symbol'
   | 'directive'
   | 'include-path'
@@ -37,6 +40,8 @@ export interface KickAssemblerCompletionItem {
   detail?: string;
   documentation?: string;
   sortText?: string;
+  snippet?: boolean;
+  suggestNext?: boolean;
 }
 
 interface CompletionContext {
@@ -52,6 +57,27 @@ export function provideKickAssemblerCompletions(
   options: KickAssemblerCompletionOptions = {}
 ): KickAssemblerCompletionItem[] {
   const context = completionContext(document, position);
+  const asset = assetPathContext(document, position);
+  if (asset) {
+    const candidates = (options.includePathCandidates ?? []).filter(candidate =>
+      candidate.isDirectory || candidate.path.toLowerCase().endsWith(asset.extension)
+    );
+    return includePathCompletions(asset.prefix, asset.range, candidates)
+      .map(item => item.insertText.endsWith('/') ? { ...item, suggestNext: true } : item);
+  }
+
+  const plugin = /^\s*\.plugin\s+"([^"]*)$/u.exec(context.beforeCursor);
+  if (plugin) {
+    if (insideBlockComment(document, position.line)) return [];
+    const start = position.character - plugin[1]!.length;
+    const end = context.line.indexOf('"', start);
+    return assetMacros.filter(item => matchesPrefix(item.plugin, plugin[1]!)).map(item => ({
+      label: item.plugin, insertText: item.plugin, kind: 'plugin',
+      range: singleLineRange(position.line, start, end < 0 ? position.character : end),
+      detail: item.signature, documentation: item.description
+    }));
+  }
+
   const includePrefix = includePathPrefix(position.line, context.beforeCursor);
 
   if (includePrefix) {
@@ -81,7 +107,24 @@ export function provideKickAssemblerCompletions(
   }
 
   if (isStatementStartCompletion(context.beforeCursor)) {
+    const macros: KickAssemblerCompletionItem[] = [];
+    const suffix = context.line.slice(position.character);
+    const existingCall = /^\w*\s*\(/u.test(suffix);
+    const matching = assetMacros.filter(macro => matchesPrefix(macro.name, context.replacementPrefix));
+    if (matching.length && insideBlockComment(document, position.line)) return [];
+    for (const macro of matching) {
+      const args = macro.name === 'SIDScore' ? '("$1", "${2:Music}", ${3:\\$3000})$0' : '("$1")$0';
+      macros.push({
+        label: macro.name, kind: 'asset-macro',
+        insertText: existingCall ? macro.name : macro.name + args,
+        snippet: !existingCall, suggestNext: !existingCall,
+        range: singleLineRange(position.line, context.replacementRange.start.character,
+          position.character + /^\w*/u.exec(suffix)![0].length),
+        detail: macro.signature, documentation: assetHelp(macro), sortText: '0' + macro.name
+      });
+    }
     return [
+      ...macros,
       ...mnemonicCompletions(
         mnemonicContext.kind === 'mnemonic' ? mnemonicContext.prefix : context.replacementPrefix,
         context.replacementRange,
