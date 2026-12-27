@@ -10,8 +10,14 @@ shot. Move the paddle at impact to add spin. Press fire as the ball lands
 for a stronger bounce. Some bricks widen the paddle, attract the ball or
 release an extra ball. You lose a life when the last ball falls.
 
-All ten levels include two more bonuses. Hit the yellow chevrons to **drill** through
-the next three ordinary bricks without bouncing. Hit the green **×2** brick
+Power-ups and directional speed pads pulse every 240 ms on PAL.
+Each colour lasts 60 ms.
+The whole brick brightens from dark green, dark blue, dark grey or brown
+through light green, light blue, light grey or orange to white. It fades
+back through the same middle colour.
+
+All ten levels include two more bonuses. Hit the chevrons to **drill** through
+the next three ordinary bricks without bouncing. Hit the **×2** brick
 to double the points for the next eight bricks. All balls share both bonuses.
 You can combine them, and both reset when the next level loads.
 
@@ -36,6 +42,28 @@ to start a new game on level one.
 The launch emulates a Commodore 1351 mouse on port 1. On a C64, connect a
 1351 in proportional mode or a paddle to port 1. Start with the left mouse
 button or the paddle button to select that controller for the game.
+
+## Difficulty and scoring
+
+On the intro screen, use the cursor keys or press **1**, **2** or **3**.
+On a C64 keyboard, hold **Shift** with a cursor key to move up or left.
+The right button on a 1351 mouse cycles through the choices. Press fire
+to start. The selection carries over between games.
+
+During an automatic level demo, press **1**, **2** or **3** to start on level
+one immediately at the corresponding difficulty. Mouse steering is available
+right away. The first mouse or paddle button press selects the controller
+for the rest of the game.
+
+| Key | Difficulty | Ball speed | Final score |
+| --- | --- | --- | --- |
+| 1 | Easy | 75% | Half, rounded down |
+| 2 | Normal (default) | 100% | Unchanged |
+| 3 | Hard | 125%, capped at seven pixels per axis per frame | Double |
+
+After the last life, *Gravity* plays once. The playfield then shows the raw
+score, difficulty modifier and a counter that starts at zero. Only the final
+total can set a high score. Extra lives still use the points earned during play.
 
 ## Run from disk
 

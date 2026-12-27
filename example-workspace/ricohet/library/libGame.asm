@@ -2,9 +2,9 @@
 
 #import "libMath.asm"
 
-wHudScore:      .word 0
-newHighScore:   .byte 0
-wHudHiScore:    .word 0
+// Packed BCD, with an extra digit for doubled final scores.
+wHudScore:      .byte 0,0,0
+wHudHiScore:    .byte 0,0,0
 wHudLives:      .word 0
 wHudBricks:     .word 0
 wHudDebug:     .word 0
@@ -14,32 +14,20 @@ wHudNextExtraLife: .word 50
 .const HUDScoreIncrease = 1
 .const HUDExtraLifeStep = $0050
 
-/*
-    Swich the CPU decimal mode and increase the score.
-*/
+// Keep the raw four-digit score from rolling over before the tally.
 gameIncreaseScore:
-    sed // Set decimal mode
+    lda wHudScore
+    cmp #$99
+    bne !add+
+    lda wHudScore+1
+    cmp #$99
+    beq !done+
+!add:
+    sed
     LIBMATH_ADD16BIT_AVA(wHudScore, HUDScoreIncrease, wHudScore)
-    cld // Clear decimal mode
-
-    // A tie does not earn the record fanfare.
-    lda wHudScore+1
-    cmp wHudHiScore+1
-    bcc gHCNotHi
-    bne record_score
-    lda wHudScore
-    cmp wHudHiScore
-    bcc gHCNotHi
-    beq gHCNotHi
-record_score:
-    lda #1
-    sta newHighScore
-    lda wHudScore
-    sta wHudHiScore
-    lda wHudScore+1
-    sta wHudHiScore+1
-gHCNotHi:
-rts
+    cld
+!done:
+    rts
 
 gameResetExtraLifeThreshold:
     sed

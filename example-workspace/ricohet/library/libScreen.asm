@@ -139,6 +139,9 @@ load_screen:
     lda (MEMCP_SRCVECT),y
     sta StartingYPosition
     jsr calculate_brick_count
+    lda #0
+    sta pickupRow
+    sta pickupPhase
     sei
     lda #<irq_1
     sta IRQRAMVECTOR
@@ -201,74 +204,125 @@ calculate_brick_count:
     bne !row-
     rts
 
+// 23 playfield rows plus one wrap slot. At 8 slots per frame,
+// each colour lasts 3 PAL frames (60 ms), for a 12-frame cycle.
+pickupRow:   .byte 0
+pickupPhase: .byte 0
+// Authored C64 colour -> offset in pickupSteps.
+pickupRamp: .byte 8,8,12,4,4,0,4,12,12,12,12,8,8,0,4,8
+pickupSteps:
+    .byte  5,13,1,13  // Green
+    .byte  6,14,1,14  // Blue
+    .byte 11,15,1,15  // Grey
+    .byte  9, 8,1, 8  // Brown / orange
+
+pulse_pickups:
+    lda CurrentLevel
+    beq !done+
+    lda textTimer               // Leave temporary messages and their colours alone
+    ora textTimer+1
+    bne !done+
+    .for (var slot = 1; slot < 8; slot++) {
+        jsr pulse_row
+    }
+    // Fall through for the final slot.
+pulse_row:
+    inc pickupRow
+    ldx pickupRow
+    cpx #24
+    bcc !row+
+    lda #0
+    sta pickupRow
+    inc pickupPhase
+    lda pickupPhase
+    and #3
+    sta pickupPhase
+!done:
+    rts
+!row:
+    lda ScreenMemLowByte,x
+    sta MEMCP_SRCVECT
+    sta MEMCP_DSTVECT
+    clc
+    adc #<(LevelBuffer+1000-SCREENRAM)
+    sta ZeroPage_PtrLo
+    lda ScreenMemHighByte,x
+    sta MEMCP_SRCVECT+1
+    adc #>(LevelBuffer+1000-SCREENRAM)
+    sta ZeroPage_PtrHi
+    lda ScreenMemHighByte,x
+    clc
+    adc #>(COLORRAM-SCREENRAM)
+    sta MEMCP_DSTVECT+1
+    ldy #22
+!brick:
+    lda (MEMCP_SRCVECT),y
+    cmp #$82
+    bcc !next+
+    cmp #$e0                    // Directional speed pads ($e0-$e3)
+    bcc !pickup+
+    cmp #$e4
+    bcs !next+
+    bcc !flash+
+!pickup:
+    and #$fe
+    cmp #$82                    // Extra ball
+    beq !flash+
+    cmp #$86                    // Wide paddle
+    beq !flash+
+    cmp #$8a                    // Magnet
+    beq !flash+
+    cmp #$8c                    // Drill
+    beq !flash+
+    cmp #$8e                    // Double score
+    bne !next+
+!flash:
+    lda (ZeroPage_PtrLo),y
+    and #$0f
+    tax
+    lda pickupRamp,x
+    ora pickupPhase
+    tax
+    lda pickupSteps,x
+    sta (MEMCP_DSTVECT),y       // Both cells share the same colour
+    iny
+    sta (MEMCP_DSTVECT),y
+    dey
+!next:
+    dey
+    dey
+    bne !brick-
+    rts
+
+// A five-digit result uses the separator column for the leading 1.
+.macro draw_score(value, row) {
+    lda value+2
+    bne !digit+
+    lda #10
+!digit:
+    ora #$30
+    sta SCREENRAM+40*row+HUDScoreColumn0-1
+    .for (var i = 0; i < 2; i++) {
+        lda value+1-i
+        lsr
+        lsr
+        lsr
+        lsr
+        ora #$30
+        sta SCREENRAM+40*row+HUDScoreColumn0+i*2
+        lda value+1-i
+        and #$0f
+        ora #$30
+        sta SCREENRAM+40*row+HUDScoreColumn1+i*2
+    }
+}
+
 gameUpdateScore:
-    // -------- 1st digit (thousands) --------
-    lda wHudScore+1
-    and #%11110000
-    lsr
-    lsr
-    lsr
-    lsr
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn0, HUDRow, ZeroPage9)
-    // -------- 2nd digit (hundreds) --------
-    lda wHudScore+1
-    and #%00001111
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn1, HUDRow, ZeroPage9)
-    // -------- 3rd digit (tens) --------
-    lda wHudScore
-    and #%11110000
-    lsr
-    lsr
-    lsr
-    lsr
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn2, HUDRow, ZeroPage9)
-    // -------- 4th digit (units) --------
-    lda wHudScore
-    and #%00001111
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn3, HUDRow, ZeroPage9)
+    draw_score(wHudScore, HUDRow)
     rts
 
 gameUpdateHighScore:
-    // -------- 1st digit (thousands) --------
-    lda wHudHiScore+1
-    and #%11110000
-    lsr
-    lsr
-    lsr
-    lsr
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn0, HUDRow+2, ZeroPage9)
-    // -------- 2nd digit (hundreds) --------
-    lda wHudHiScore+1
-    and #%00001111
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn1, HUDRow+2, ZeroPage9)
-    // -------- 3rd digit (tens) --------
-    lda wHudHiScore
-    and #%11110000
-    lsr
-    lsr
-    lsr
-    lsr
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn2, HUDRow+2, ZeroPage9)
-    // -------- 4th digit (units) --------
-    lda wHudHiScore
-    and #%00001111
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn3, HUDRow+2, ZeroPage9)
+    draw_score(wHudHiScore, HUDRow+2)
     rts
 
 gameUpdateLives:
