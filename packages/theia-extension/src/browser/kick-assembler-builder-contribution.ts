@@ -29,7 +29,9 @@ import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service
 
 import {
   expandKickAssemblerDiagnosticRange,
-  parseKickAssemblerCompilerDiagnostics
+  parseKickAssemblerCompilerDiagnostics,
+  parseKickAssemblerMemoryMap,
+  type MemorySegment
 } from '@commodore-commander/language-support/runtime';
 import {
   KickAssemblerBuildService,
@@ -191,6 +193,9 @@ export class KickAssemblerBuilderContribution
   }
 
   onBuildEvent(event: KickAssemblerBuildEvent): void {
+    const segments = event.type === 'program-finished' && event.succeeded
+      ? parseKickAssemblerMemoryMap(this.activeBuilds.get(event.buildId)?.activeProgram?.output ?? '')
+      : [];
     this.handleDiagnosticEvent(event);
 
     const text = formatBuildEvent(event);
@@ -199,7 +204,7 @@ export class KickAssemblerBuilderContribution
     }
 
     const reveal = event.type === 'build-started';
-    this.appendConsoleOutput(text, reveal);
+    this.appendConsoleOutput(text, reveal, segments, event);
   }
 
   protected async selectActiveBuildProfile(): Promise<void> {
@@ -485,10 +490,16 @@ export class KickAssemblerBuilderContribution
       .some((segment) => EXCLUDED_DIRECTORY_NAMES.has(segment));
   }
 
-  protected appendConsoleOutput(text: string, reveal: boolean): void {
+  protected appendConsoleOutput(
+    text: string, reveal: boolean, segments: MemorySegment[], event: KickAssemblerBuildEvent
+  ): void {
     this.consoleAppendQueue = this.consoleAppendQueue
       .then(async () => {
         const widget = await this.getConsoleWidget(reveal);
+        if (event.type === 'build-started') widget.clearMaps();
+        if (event.type === 'program-finished') {
+          widget.addMaps(formatProgramLabel(event.programName, event.entryUri, event.profileName), segments);
+        }
         widget.appendOutput(text);
       })
       .catch((error) => {

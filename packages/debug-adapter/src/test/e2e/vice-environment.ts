@@ -1,6 +1,7 @@
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { parseViceEmbedProtocolLine, VICE_EMBED_FLAG } from '@commodore-commander/vice-runtime';
 
 export interface ViceE2eEnvironment {
   repoRoot: string;
@@ -112,10 +113,16 @@ function isExecutable(filePath: string): boolean {
 }
 
 export function supportsEmbeddedTransport(viceBinary: string): boolean {
-  const result = spawnSync(viceBinary, ['-cc-embed', '-help'], {
+  // Stock builds may ignore the flag or report errors in different formats.
+  // Test registration is synchronous, so check the same handshake as probeViceRuntime.
+  const result = spawnSync(viceBinary, [VICE_EMBED_FLAG, '-version'], {
     encoding: 'utf8',
-    timeout: 5_000
+    timeout: 5_000,
+    killSignal: 'SIGKILL',
+    windowsHide: true
   });
-  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
-  return !/Unknown option '-cc-embed'/u.test(output);
+  if (result.error || result.status !== 0) return false;
+  return result.stdout.split(/\r?\n/u).some(line =>
+    parseViceEmbedProtocolLine(line)?.type === 'hello'
+  );
 }
