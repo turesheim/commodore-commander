@@ -599,7 +599,7 @@ function selectAffectedPrograms(
   if (affectedPrograms.length > 0) {
     return affectedPrograms;
   }
-  return ['.sidscore', '.screen', '.charset', '.sprite'].includes(path.extname(changedPath).toLowerCase()) ? [] : programs;
+  return ['.sidscore', '.screen', '.charset', '.sprite', '.bitmap'].includes(path.extname(changedPath).toLowerCase()) ? [] : programs;
 }
 
 function selectNamedPrograms(

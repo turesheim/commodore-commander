@@ -6,6 +6,7 @@ import {
 } from '../src/index.ts';
 
 const assets = [
+  ['CCBitmap', 'bitmap', 'net.resheim.cc.kickass.CCBitmap'],
   ['CCSprite', 'sprite', 'net.resheim.cc.kickass.CCSprite'],
   ['CCScreen', 'screen', 'net.resheim.cc.kickass.CCScreen'],
   ['CCCharset', 'charset', 'net.resheim.cc.kickass.CCCharset'],

@@ -96,6 +96,11 @@ export const BUNDLED_DOCUMENTS: readonly BundledDocumentationEntry[] = [
     details: 'Native screen JSON layout and PETSCII export formats'
   },
   {
+    path: 'bitmap-editor.md',
+    label: 'Bitmap Editor',
+    details: 'C64 multicolor artwork, Koala files and assembly'
+  },
+  {
     path: 'sprite-editor-format.md',
     label: 'Sprite Editor Format',
     details: 'Native VIC-II sprite JSON layout and export formats'

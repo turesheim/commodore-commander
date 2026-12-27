@@ -8,12 +8,12 @@
     - Torkild U. Resheim, tur@itema.no
 */
 
+.plugin "net.resheim.cc.kickass.CCBitmap"
 .plugin "net.resheim.cc.kickass.CCScreen"
 .plugin "net.resheim.cc.kickass.CCCharset"
 .plugin "net.resheim.cc.kickass.CCSprite"
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
 SIDScore("Ricochet.sidscore", "Score", $3000)
-.var titleScreenBinary = LoadBinary("title.koa", BF_KOALA)
 
 // Keep code directly after the generated module. The level screens fit
 // around the fixed addresses used by the VIC-II.
@@ -86,9 +86,7 @@ char_index   = (TITLE_BITMAP_ADDR - bank_base) / $0800
 .const TITLE_VMCSB_VALUE   = $38 // Screen at $8c00 (screen index 3), bitmap at $a000 (bitmap index 4) in bank 2
 .const TITLE_SCROLY_VALUE  = $3b // Bitmap mode, 25 rows, no v-scroll
 .const TITLE_SCROLX_VALUE  = $18 // Multicolor bitmap, 40 cols, no h-scroll
-.const TITLE_BITMAP_SIZE   = titleScreenBinary.getBitmapSize()
-.const TITLE_SCREEN_SIZE   = titleScreenBinary.getScreenRamSize()
-.const TITLE_COLOR_SIZE    = titleScreenBinary.getColorRamSize()
+.const TITLE_COLOR_SIZE    = 1000
 .const TITLE_COLOR_PAGES   = 4                     // Koala color RAM is 1000 bytes
 .const TITLE_COLOR_REMAINDER = TITLE_COLOR_SIZE - (TITLE_COLOR_PAGES-1)*$100
 
@@ -857,14 +855,14 @@ level_chars_hi:  .byte >level0_chars, >level1_chars, >level2_chars, >level3_char
 
 * = TITLE_BITMAP_ADDR "Title Koala bitmap"
 titleScreenBinaryBitmap:
-    .fill TITLE_BITMAP_SIZE, titleScreenBinary.getBitmap(i)
+    CCBitmap("title.bitmap", "bitmap")
 
 * = TITLE_SCREEN_ADDR "Title Koala screen"
 titleScreenBinaryScreen:
-    .fill TITLE_SCREEN_SIZE, titleScreenBinary.getScreenRam(i)
+    CCBitmap("title.bitmap", "screen")
 
 *=$1c00 "Title Koala colours"
 titleScreenBinaryColors:
-    .fill TITLE_COLOR_SIZE, titleScreenBinary.getColorRam(i)
+    CCBitmap("title.bitmap", "colors")
 titleScreenBinaryBackgroundColor:
-    .byte titleScreenBinary.getBackgroundColor()
+    CCBitmap("title.bitmap", "background")

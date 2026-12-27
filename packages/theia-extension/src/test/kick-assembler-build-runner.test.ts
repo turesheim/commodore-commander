@@ -10,6 +10,7 @@ import {
 import {
   bytesToSpriteSheetDocument, serializeSpriteDocument
 } from '../common/commodore-sprite-format';
+import { importKoala, serializeBitmap } from '../common/commodore-bitmap-format';
 import type { KickAssemblerBuildProgram } from '@commodore-commander/language-support';
 import {
   createDefaultScreenDocument, serializeScreenDocument, setScreenCell
@@ -176,4 +177,18 @@ test('CCSprite emits sheets, individual slots, ranges and legacy sprite data', a
   const malformed = await assemble([full]);
   assert.equal(malformed.succeeded, false);
   assert.match(malformed.output, /ship\.sprite.*128 hex digits for frame 0/);
+});
+
+test('CCBitmap emits exactly the four Koala payload blocks without the load address', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-bitmap-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const assemble = graphicsAssembler(root, path.join(root, 'art.asm'), 'CCBitmap');
+  const bytes = Buffer.from(Array.from({ length: 10003 }, (_, i) => i * 17));
+  await writeFile(path.join(root, 'title.bitmap'), serializeBitmap(importKoala(bytes)));
+  const result = await assemble(['CCBitmap("title.bitmap")',
+    ...['bitmap', 'screen', 'colors', 'background'].map(part => `CCBitmap("title.bitmap", "${part}")`)]);
+  assert.equal(result.succeeded, true, result.output);
+  assert.deepEqual(await readFile(path.join(root, 'art.prg')),
+    Buffer.concat([Buffer.from([0, 0x28]), bytes.subarray(2), bytes.subarray(2)]));
+  assert.equal((await assemble(['CCBitmap("title.bitmap", "unknown")'])).succeeded, false);
 });

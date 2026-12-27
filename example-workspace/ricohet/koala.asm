@@ -1,4 +1,4 @@
-.var picture = LoadBinary("title.koa", BF_KOALA)
+.plugin "net.resheim.cc.kickass.CCBitmap"
 
 #import "library/libDefines.asm"
 
@@ -26,6 +26,10 @@
         bne !loop-
         jmp *
 
-*=$0c00;            .fill picture.getScreenRamSize(), picture.getScreenRam(i)
-*=$1c00; colorRam:  .fill picture.getColorRamSize(), picture.getColorRam(i)
-*=$2000;            .fill picture.getBitmapSize(), picture.getBitmap(i)
+*=$0c00
+    CCBitmap("title.bitmap", "screen")
+*=$1c00
+colorRam:
+    CCBitmap("title.bitmap", "colors")
+*=$2000
+    CCBitmap("title.bitmap", "bitmap")
