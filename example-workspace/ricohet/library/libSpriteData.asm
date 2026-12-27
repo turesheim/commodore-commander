@@ -40,7 +40,7 @@ Static:
     should be. In order to deal with this we move default position to above the
     bricks.
 */
-    .byte $73, $e0, $00, $00, $00, $00, $00, $00 // The player
+    .byte $73, PaddleSpriteY, $00, $00, $00, $00, $00, $00 // The player
     // Start each demo ball in the middle of an equal-width lane.
     .var laneWidth = floor((ScreenRightEdge - ScreenLeftEdge) / DemoBallCount)
     .for (var i = 0; i < DemoBallCount; i++) {

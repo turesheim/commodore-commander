@@ -44,8 +44,7 @@ function monitor(commands, cycles) {
 }
 
 function intro() {
-  // The three-byte ASL VICIRQ precedes JSR Score.play.
-  const log = monitor(['delete 1', 'trace exec ' + address('irq_1', 3), 'trace store d002 d007', 'x'], 50000000);
+  const log = monitor(['delete 1', 'trace exec ' + address('music_tick'), 'trace store d002 d007', 'x'], 50000000);
   const ticks = Array.from(log.matchAll(/Trace  exec .*\r?\n\.C:.*JSR.*? (\d+)\s*$/gm), m => Number(m[1]));
   const writes = Array.from(log.matchAll(/Trace store d00(\d).*\r?\n.*?A:(\w+).*? (\d+)\s*$/gm),
     m => ({ reg: Number(m[1]), value: parseInt(m[2], 16), cycle: Number(m[3]) }));
@@ -170,5 +169,218 @@ function gameplay() {
   console.log('Level transitions, ball counts, sprite masks, music cues and sound effects passed');
 }
 
+// The monitor stops inside an IRQ, so test routines execute without another
+// frame changing the fixture. $c000-$c100 is outside the loaded program.
+function physics() {
+  const commands = ['delete 1', 'break c100'];
+  const checks = [];
+  const set = (addr, ...bytes) => commands.push('> ' + addr + ' ' + bytes.map(n => hex(n & 255, 2)).join(' '));
+  const ball = (i, ...bytes) => set(address('SpriteMem', i * 8), ...bytes);
+  const history = (i, x, y) => set(address('fracX', i * 8), 0, 0, x, y);
+  function call(...routines) {
+    const code = routines.flatMap(name => {
+      const dest = address(name);
+      return ['20', dest.slice(2), dest.slice(0, 2)];
+    });
+    commands.push('> c000 ' + code.join(' ') + ' 4c 00 c1', 'g c000');
+  }
+  function expect(label, addr, ...bytes) {
+    commands.push('m ' + addr + ' ' + hex(parseInt(addr, 16) + bytes.length - 1));
+    checks.push({ label, addr, expected: bytes.map(n => n & 255) });
+  }
+  const first = address('SpriteMem', 8);
+  set(address('mode'), 0);
+  set(address('SpriteIndex'), 1);
+  set(address('BallCount'), 2);
+  set(address('bFireButtonPressed'), 0);
+  history(1, 100, 100);
+  ball(1, 100, 100, 5, 0, 0, 0, 0);
+  call(...Array(16).fill('move_horizontally'));
+  expect('fractional travel right', first, 105);
+  set(address('SpriteMem', 10), -5);
+  call(...Array(16).fill('move_horizontally'));
+  expect('fractional travel left', first, 100);
+  call(...Array(4).fill('move_vertically'));
+  expect('gravity accumulates 20 sixteenths', first, 100, 101, -5, 8);
+  expect('vertical remainder', address('fracY', 8), 4);
+  for (const [name, vx, vy] of [
+    ['speed_left', -112, 0], ['speed_right', 112, 0], ['speed_up', 0, -112], ['speed_down', 0, 112]
+  ]) {
+    ball(1, 100, 100, vx, vy);
+    call(name);
+    expect(name + ' saturates', first, 100, 100, vx, vy);
+  }
+
+  // Brick at screen column 10, row 8 starts at VIC position (104,114).
+  commands.push('fill 0400 07e7 20');
+  set('054a', 0xf0, 0xf1);
+  for (const [label, x, y, dx, dy, result] of [
+    ['side', 86, 110, 4, 1, [86, 111, -64, 16]],
+    ['underside', 100, 117, 1, -4, [101, 117, 16, 64]],
+    ['diagonal corner', 86, 99, 4, 4, [86, 99, -64, -64]],
+    ['maximum downward step', 98, 96, 0, 7, [98, 99, 0, -112]],
+    ['maximum leftward step', 118, 110, -7, 0, [114, 110, 112, 0]],
+    ['moving away', 86, 110, -2, 0, [84, 110, -32, 0]]
+  ]) {
+    history(1, x, y);
+    ball(1, x + dx, y + dy, dx * 16, dy * 16);
+    call('check_brick_collision');
+    expect(label, first, ...result);
+  }
+  // At a concave seam both surfaces must reflect, with just one award.
+  set('0522', 0x80, 0x81);
+  set('0548', 0x80, 0x81);
+  set(address('BrickCount'), 20);
+  history(1, 86, 99);
+  ball(1, 90, 103, 64, 64);
+  call('check_brick_collision');
+  expect('adjoining faces', first, 86, 99, -64, -64);
+  expect('one brick removed', address('BrickCount'), 19);
+  expect('awarded brick cleared', '0522', 32, 32);
+  expect('other face retained', '0548', 0x80, 0x81);
+
+  for (const [label, ax, ay, bx, by, vx, vy, otherX, otherY, expected] of [
+    ['glancing hit', 100, 100, 112, 102, 32, 16, -32, 0, [100, 101, -32, 16]],
+    ['vertical hit', 100, 100, 102, 110, 16, 32, 0, -32, [101, 100, 16, -32]],
+    ['already separating', 100, 100, 108, 102, -16, 16, 16, 0, [97, 101, -16, 16]]
+  ]) {
+    history(1, ax, ay);
+    history(2, bx, by);
+    ball(1, ax + vx / 16, ay + vy / 16, vx, vy, 0, 0, 0);
+    ball(2, bx + otherX / 16, by + otherY / 16, otherX, otherY, 0, 0, 0);
+    call('check_ball_collisions');
+    expect(label, first, ...expected);
+    expect(label + ' conserves momentum', address('SpriteMem', 18), vx + otherX - expected[2], vy + otherY - expected[3]);
+  }
+  set(address('BallCount'), 3);
+  for (let i = 1; i <= 3; i++) {
+    history(i, 76 + 12 * i, 100);
+    ball(i, 80 + 10 * i, 100, 32 * (2 - i), 0, 0, 0, 0);
+  }
+  call('check_ball_collisions');
+  for (let i = 1; i <= 3; i++) {
+    expect('three-ball separation', address('SpriteMem', i * 8), 76 + 12 * i, 100);
+  }
+  set(address('BallCount'), 2);
+  ball(0, 100);
+  // The visible paddle starts at 224 + 18. The ball occupies rows 5..14.
+  const contactY = 224 + 18 - 15;
+  function edgeShot(label, x, vx, impactX, rebound) {
+    history(1, x, contactY - 2);
+    ball(1, x, contactY - 2, vx, 110, 0, 0, 0);
+    call('move_vertically', 'move_horizontally', 'check_paddle_collision');
+    expect(label, first, impactX, contactY, rebound, -108);
+  }
+  set(address('paddleSpin'), 0);
+  edgeShot('fast shot leaving right edge', 122, 112, 124, 72);
+  edgeShot('fast shot leaving left edge', 86, -112, 84, -72);
+  edgeShot('shallow horizontal travel', 124, 64, 125, 74);
+  history(1, 104, contactY - 2);
+  ball(1, 104, contactY - 1, 0, 16, 0, 0, 0);
+  call('check_paddle_collision');
+  expect('still one pixel above paddle', first, 104, contactY - 1, 0, 16);
+  history(1, 126, contactY - 2);
+  ball(1, 126, contactY - 2, 112, 110, 0, 0, 0);
+  call('move_vertically', 'move_horizontally', 'check_paddle_collision');
+  expect('clear miss stays a miss', first, 133, contactY + 5, 112, 112);
+  for (const [x, movement, speed] of [[104, 0, 0], [96, 0, -32], [112, 0, 32], [104, 30, 16], [104, -30, -16]]) {
+    set(address('previousPaddleX'), 100 - movement);
+    history(1, x, 224);
+    ball(1, x, 228, 0, 64, 0, 0, 0);
+    call('measure_paddle_motion', 'check_paddle_collision');
+    expect('paddle hit at ' + x + ', motion ' + movement, first, x, contactY, speed, -60);
+  }
+  history(1, 104, 225);
+  ball(1, 104, contactY, 0, 4, 0, 0, 0);
+  call('check_paddle_collision');
+  expect('weak impact rests on paddle', first, 104, contactY, 0, 0, 0, 0, 3);
+  set(address('bFireButtonPressed'), 1);
+  call('check_paddle_collision');
+  expect('resting ball relaunch', first, 104, contactY, -16, -108);
+  set(address('bFireButtonPressed'), 0);
+  history(1, 104, 228);
+  ball(1, 104, 232, 0, 64);
+  call('check_paddle_collision');
+  expect('cannot catch a missed ball from below', first, 104, 232, 0, 64);
+  for (const [paddle, x, speed] of [[26, 210, -32], [198, 20, 32]]) {
+    ball(0, paddle);
+    ball(1, x, 100, 0, 0, 0, 0, 4);
+    call('apply_paddle_magnetism');
+    expect('magnet pulls across playfield', first, x, 100, speed, 0);
+  }
+  ball(0, 100);
+  call('paddle_enable_wide_silent');
+  set(address('paddleSpin'), 0);
+  edgeShot('fast shot leaving wide paddle', 138, 112, 140, 80);
+  history(1, 112, 224);
+  ball(1, 112, 228, 0, 112, 0, 0, 0);
+  set(address('bFireButtonPressed'), 1);
+  call('measure_paddle_motion', 'check_paddle_collision');
+  expect('powered hit on wide paddle', first, 112, contactY, -16, -112);
+  ball(2, 110, 120, 16, -32, 0, 0, 4, 6);
+  set(address('fracX', 16), 12, 7);
+  call('ball_lost');
+  expect('surviving ball keeps flags and animation', first, 110, 120, 16, -32, 0, 0, 4, 6);
+  expect('surviving ball keeps fractional position', address('fracX', 8), 12, 7);
+  expect('last ball remains active', address('BallCount'), 1);
+  commands.push('quit');
+  const log = monitor(commands, 15000000);
+  const rows = [...log.matchAll(/^>C:([a-f0-9]+)  (.*)$/gim)];
+  assert.equal(rows.length, checks.length, 'Incomplete physics trace');
+  checks.forEach(({ label, addr, expected }, i) => {
+    assert.equal(rows[i][1], addr, label);
+    const actual = rows[i][2].trim().split(/\s+/).slice(0, expected.length).map(n => parseInt(n, 16));
+    assert.deepEqual(actual, expected, label);
+  });
+  console.log(checks.length + ' physics checks passed');
+}
+
+// Force simultaneous diagonal hits on three separate bricks. Stop at the
+// start of each IRQ so monitor setup consumes no emulated frame time.
+function busyFrames() {
+  const frames = 200;
+  const begin = address('music_tick');
+  const end = address('irq_animation_end');
+  const commands = [
+    'delete 1', 'break ' + address('start_loop'), 'g ' + address('start_game'),
+    'delete 1', 'break ' + address('irq_1'), 'x',
+    '> ' + address('textTimer') + ' 01 00', 'x',
+    'm ' + address('sidscore_selected_tune') + ' ' + address('sidscore_selected_tune'),
+    'fill 0400 07e7 20', '> d015 cf', '> ' + address('BallCount') + ' 03',
+    'trace exec ' + begin, 'trace exec ' + end,
+    'trace exec ' + address('sfx_play_brick_score'), 'trace store d002 d007'
+  ];
+  for (let i = 0; i < frames; i++) {
+    commands.push('> ' + address('BrickCount') + ' 10');
+    for (let b = 0; b < 3; b++) {
+      commands.push('> ' + hex(0x542 + 8 * b) + ' 80 81',
+        '> ' + address('SpriteMem', (b + 1) * 8) + ' ' + hex(22 + 64 * b, 2) + ' 63 70 6e 00 00 00 00');
+    }
+    commands.push('x', 'm ' + address('BrickCount') + ' ' + address('BrickCount'));
+  }
+  commands.push('quit');
+  const log = monitor(commands, 20000000);
+  const ticks = addr => Array.from(log.matchAll(new RegExp('Trace  exec ' + addr + '.*\\r?\\n\\.C:.*? (\\d+)\\s*$', 'gm')), m => Number(m[1]));
+  const starts = ticks(begin);
+  const ends = ticks(end);
+  assert.ok(log.includes('>C:' + address('sidscore_selected_tune') + '  05'), 'Gameplay tune inactive');
+  assert.equal(starts.length, frames);
+  assert.equal(ends.length, frames);
+  assert.equal(log.split('>C:' + address('BrickCount') + '  0d').length - 1, frames, 'Expected three brick hits per frame');
+  assert.ok(ticks(address('sfx_play_brick_score')).length >= 2 * frames, 'Missing brick effects');
+  const writes = Array.from(log.matchAll(/Trace store d00[2-7].*\r?\n.*? (\d+)\s*$/gm), m => Number(m[1]));
+  assert.equal(writes.length, frames * 6);
+  const latest = Math.max(...starts.map((t, i) => writes[6 * i + 5] - t));
+  assert.ok(latest < 45 * 63, 'Sprite updates reached the playfield at cycle ' + latest);
+  const peak = Math.max(...ends.map((t, i) => t - starts[i]));
+  console.log('Busy frames:', frames, 'peak', peak, 'cycles from music call to IRQ cleanup, latest sprite write at cycle', latest);
+  for (let i = 1; i < frames; i++) {
+    assert.ok(Math.abs(starts[i] - starts[i - 1] - 19656) <= 6, 'Missed PAL tick at frame ' + i);
+  }
+  assert.ok(peak < 19656 - 128, 'Insufficient time for IRQ entry and exit');
+}
+
+physics();
+busyFrames();
 intro();
 gameplay();
