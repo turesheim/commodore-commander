@@ -1,5 +1,6 @@
 import {
   ApplicationShell,
+  UndoRedoHandler,
   defaultHandlerPriority,
   OpenHandler,
   WidgetManager,
@@ -53,6 +54,21 @@ export namespace CommodoreScreenCommands {
     label: 'New Screen',
     iconClass: 'codicon codicon-layout'
   };
+}
+
+@injectable()
+export class ScreenUndoRedoHandler implements UndoRedoHandler<CommodoreScreenWidget> {
+  // Native text fields take precedence over the canvas, even inside this widget.
+  readonly priority = 200;
+  @inject(ApplicationShell) protected readonly shell!: ApplicationShell;
+
+  select(): CommodoreScreenWidget | undefined {
+    const widget = this.shell.activeWidget ?? this.shell.currentWidget;
+    return widget instanceof CommodoreScreenWidget ? widget : undefined;
+  }
+
+  undo(widget: CommodoreScreenWidget): void { widget.restoreEdit('undo'); }
+  redo(widget: CommodoreScreenWidget): void { widget.restoreEdit('redo'); }
 }
 
 @injectable()

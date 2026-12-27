@@ -227,12 +227,16 @@ export function parseScreenDocument(content: string): CommodoreScreenDocument {
 export function serializeScreenDocument(
   document: CommodoreScreenDocument
 ): string {
-  const normalized = normalizeScreenDocument(document);
+  return JSON.stringify(screenFileData(normalizeScreenDocument(document)), null, 2) + '\n';
+}
+
+// Both save and undo use the same persisted fields of a normalized screen.
+export function screenFileData(normalized: CommodoreScreenDocument) {
   const { name: _name, ...metadata } = normalized.metadata;
   const characterSet = normalized.characterSet.source
     ? { source: normalized.characterSet.source }
     : normalized.characterSet;
-  return `${JSON.stringify({ ...normalized, metadata, characterSet }, null, 2)}\n`;
+  return { ...normalized, metadata, characterSet };
 }
 
 export function normalizeScreenDocument(value: unknown): CommodoreScreenDocument {
