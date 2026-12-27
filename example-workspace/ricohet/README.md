@@ -67,9 +67,8 @@ is set separately in each `level_data` call in [ricochet.asm](ricochet.asm).
 
 For a first change, recolour a few cells in the intro and save.
 Changing colours leaves the collision codes intact. Keep screens at 40 × 25
-and retain all twelve ball frames. Each screen stores a copy of the glyphs
-for preview. After changing the shared font, use **Use .charset** to
-refresh a screen’s preview. The game always loads the shared font.
+and retain all twelve ball frames. All eight screens link to the shared character set.
+Save a glyph change to refresh the open screen previews.
 
 ## Change the sound
 
