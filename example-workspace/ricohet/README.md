@@ -16,9 +16,13 @@ build tasks and launches live in that folder’s `.theia` directory.
 1. Open [ricochet.asm](ricochet.asm). In **Run and Debug**, choose **Ricochet!**. Press **Ctrl+F5** to run or **F5** to debug. Both build first.
 2. Let the bitmap title run for about five seconds. Three animated balls
    and an automatic paddle take over. You can leave this running hands-free.
-3. To play, click **CAPTURE** in the Emulator view. Move the mouse to steer
-   the paddle and press fire to start. Press **Esc** to release the mouse.
-   The launch configures mouse paddles on port 1 for this program only.
+3. Click **CAPTURE** in the Emulator view, then left-click to start.
+   Move the mouse horizontally to steer. Left-click to launch a resting ball
+   or hold the button for a stronger bounce. Press **Esc** to release the mouse.
+
+The launch emulates a Commodore 1351 mouse on port 1. On a C64, connect a
+1351 in proportional mode or a paddle to port 1. Start with the left mouse
+button or the paddle button to select that controller for the game.
 
 Choose **Itema title screen in VICE** to study the same bitmap in isolation.
 [koala.asm](koala.asm) is a short example of loading a Koala image, selecting

@@ -66,8 +66,7 @@
         "viceArgs": [
           "-mouse",
           "-controlport1device",
-          "2",
-          "-paddles1inputmouse",
+          "3",
           "-autostartprgmode",
           "1"
         ]

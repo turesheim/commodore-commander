@@ -116,7 +116,10 @@ char_index   = (TITLE_BITMAP_ADDR - bank_base) / $0800
 // See at the bottom of the file for the actual levels loaded
 .const NumberOfLevels = 7
 
-// Minumum and maximum x-values for the paddle to stay within the game arena
+.const PaddleFire = %00000100  // Port 1, paddle X
+.const MouseFire  = %00010000  // Port 1, 1351 left button
+
+// Horizontal limits for the normal and wide paddles.
 .const PaddleLeftBounds = 26
 .const PaddleRightBoundsNormal = 230 - PaddleWidthNormal
 .const PaddleRightBoundsWide   = 230 - PaddleWidthWide
@@ -158,6 +161,11 @@ mode:
 
 bFireButtonPressed:
     .byte %00000000
+
+controlButton:
+    .byte PaddleFire
+previousMouseX:
+    .byte 0
 
 BallCount:
     .byte DemoBallCount
@@ -403,6 +411,9 @@ finish_intro_sequence:
     lda #DemoBallCount
     sta BallCount
     jsr reset_sprite_data
+    // Select port 1 before the first SID potentiometer conversion.
+    lda #$7f
+    sta CIAPRA
     jsr publish_demo_positions
     lda #DemoSpriteMask
     sta SPENA
@@ -471,11 +482,19 @@ start_game:
 *******************************************************************************/
 demo_input:
     jsr publish_demo_positions
-    // test if the fire button on paddle 2 is pressed,
-    // if so start the game instead of doing demo mode input
+    // The button that starts the game selects the controller until game over.
     lda CIAPRB
-    and #%00000100              // left stick mask
-    bne demo_input_continue
+    eor #$ff
+    and #(MouseFire | PaddleFire)
+    beq demo_input_continue
+    and #MouseFire
+    bne start_with_controller
+    lda #PaddleFire
+start_with_controller:
+    sta controlButton
+    lda SIDPOTX
+    and #$7e
+    sta previousMouseX
     jmp start_game
 
 demo_input_continue:
@@ -525,21 +544,37 @@ rts
  PLAYER/PADDLE INPUT
 *******************************************************************************/
 paddle_input:
-    lda CIAPRA                  // Load value from CIA#1 Data Port A (pot lines are input)
-    and #%01111111              // Set bit 0 to input for pot x (paddle 1)
-    sta CIAPRA                  // Store the result back to Data Port A
-
-    lda CIAPRB                  // Check whether the fire button is held
-    and #%00000100
-    bne paddle_input_cont       // If not we'll just continue
-
-    lda #%00000001
+    lda CIAPRB
+    and controlButton
+    bne read_controller
+    lda #1
     sta bFireButtonPressed
 
-    paddle_input_cont:
+read_controller:
+    lda SIDPOTX
+    ldx controlButton
+    cpx #MouseFire
+    beq mouse_input
+    eor #$ff                    // Paddles report an absolute, reversed position
+    jmp handle_paddle_bounds
 
-    lda SIDPOTX                 // Load value from Paddle X pot
-    eor #$ff                    // XOR with 255 to reverse the range
+mouse_input:
+    // The 1351 reports a wrapping six-bit counter in POTX bits 1..6.
+    // Ignore bit 0 before subtraction so noise cannot move a stationary paddle.
+    and #$7e
+    tax
+    sec
+    sbc previousMouseX
+    stx previousMouseX
+    and #$7e
+    eor #$40                    // Bias the signed delta (-32..31) by 32
+    lsr
+    clc
+    adc SpriteMem
+    sec
+    sbc #32
+    bcs handle_paddle_bounds
+    lda #PaddleLeftBounds       // Underflow at the left edge
 
     // Update paddle position unless it will end up outside the playing area
     handle_paddle_bounds:
