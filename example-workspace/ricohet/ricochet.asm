@@ -37,6 +37,7 @@ BallFramePtr:
 .for (var f = 0; f < 12; f++)
     .word (ballSpriteStart + f*64) / 64
 
+.label physicsStart = *
 * = codeStart "Main program"
 /*******************************************************************************
  GAMEPLAY CONSTANTS
@@ -96,12 +97,15 @@ char_index   = (TITLE_BITMAP_ADDR - bank_base) / $0800
 // The number of frames to show timed text. The IRQ updates at 50Hz
 .const TEXT_TIMER = 150
 
-// Offset from the left edge of the sprite to the left edge of the ball
+// Visible rectangle within the 24x21 sprite, in VIC-II pixels.
 .const BallOffset = 6
-// The width of the ball
+.const BallTop = 5
 .const BallWidth = 12
+.const BallHeight = 10
 .const BallCenterOffset = BallOffset + ( BallWidth / 2 )
-// The width of the Paddle
+// Both paddle sprites have their first opaque pixels on row 18.
+.const PaddleSpriteY = $e0
+.const TopOfPaddle = PaddleSpriteY + 18 - BallTop - BallHeight
 .const PaddleWidthNormal       = 32
 .const PaddleWidthWide         = PaddleWidthNormal + 16
 .const PaddleCenterNormal      = PaddleWidthNormal / 2
@@ -415,7 +419,7 @@ finish_intro_sequence:
     // Select port 1 before the first SID potentiometer conversion.
     lda #$7f
     sta CIAPRA
-    jsr publish_demo_positions
+    jsr publish_ball_positions
     lda #DemoSpriteMask
     sta SPENA
 
@@ -482,7 +486,6 @@ start_game:
    paddle offset to get a bit of an angle.
 *******************************************************************************/
 demo_input:
-    jsr publish_demo_positions
     // The button that starts the game selects the controller until game over.
     lda CIAPRB
     eor #$ff
@@ -643,6 +646,7 @@ irq_1:
     // interrupt is not allowed to start while processing the current.
     asl VICIRQ
 
+music_tick:
     jsr Score.play              // Advance music and queued effects once per frame
     lda mode
     cmp #MODE_INTRO_IMAGE
@@ -651,9 +655,12 @@ irq_1:
     jmp IRQROMEXIT
 
 irq_audio_done:
-
+    jsr publish_ball_positions
+    lda SpriteMem
+    sta previousPaddleX
     jsr decide_on_input         // Decide whether or not to do the paddle or demo input
 
+    jsr measure_paddle_motion
     lda LevelCompletePending
     cmp #LEVEL_PENDING_SHOW_MESSAGE
     bne check_text_timer
@@ -730,42 +737,49 @@ paddle_default_color:
 paddle_color_apply:
     sta SP0COL
 
-    lda #$00
+    // Move the paddle even when a timed message freezes the balls.
+    lda SpriteMem
+    sta SP0X
+    lda SpriteMem+yl
+    sta SP0Y
+    lda #1
     sta SpriteIndex
-
-    // Allow the paddle to move while showing the text, but do not do normal ball movement
-    animation_loop:
-        lda #$00
-        sta spriteRemoved
-
-        lda textTimer
-        ora textTimer+1
-        beq normal_motion       // Jump if there is not a timer running (textTimer == 0)
-        lda SpriteIndex         // Load the current sprite
-        beq normal_motion       // If equals "0" (the paddle) we do normal motion
-        jsr draw_sprite         // Draw the paddle sprite
-        jmp next_sprite         // Move other sprites (balls)
+animation_loop:
+    lda #0
+    sta spriteRemoved
+    lda textTimer
+    ora textTimer+1
+    beq normal_motion
+    jsr animate_ball
+    jmp next_sprite
 
     normal_motion:
         jsr apply_paddle_magnetism
         jsr follow_paddle       // in case the ball has been captured
+        ldx SpriteIndex
+        lda spriteOffsets,x
+        tax
+        lda SpriteMem+xl,x
+        sta prevX,x
+        lda SpriteMem+yl,x
+        sta prevY,x
         jsr move_vertically
         lda spriteRemoved
         beq normal_motion_continue
+        cmp #2
+        beq animation_loop
         lda BallCount
         sta SpriteIndex
         jmp next_sprite
 
     normal_motion_continue:
         jsr move_horizontally
-        jsr draw_sprite
         jsr check_brick_collision
         jsr check_paddle_collision
+        jsr animate_ball
         lda mode
         cmp #MODE_INTRO
         bne next_sprite
-        lda SpriteIndex
-        beq next_sprite
         jsr resolve_demo_move
 
     next_sprite:
@@ -780,8 +794,12 @@ paddle_color_apply:
         lda mode
         cmp #MODE_INTRO
         beq !+
+        lda textTimer
+        ora textTimer+1
+        bne !+
         jsr check_ball_collisions
     !:
+irq_animation_end:
         asl VICIRQ              // Clear interrupt flag
         jmp IRQROMEXIT          // set flag and end
 
@@ -866,3 +884,8 @@ titleScreenBinaryColors:
     CCBitmap("title.bitmap", "colors")
 titleScreenBinaryBackgroundColor:
     CCBitmap("title.bitmap", "background")
+
+// The space above the sprite tables ends at the VIC-II character set.
+* = physicsStart "Ball physics"
+#import "library/physics.asm"
+.if (* > $2800) .error "Ball physics overlaps character set"

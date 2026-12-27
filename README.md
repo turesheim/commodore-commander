@@ -412,15 +412,21 @@ after UI changes.
 
 ## Showcase regression test
 
-Run `npm run test:showcase` to build the game and run two headless PAL sessions
+Run `npm run test:showcase` to build the game and run four headless PAL sessions
 with bundled VICE. Set `VICE_X64SC` to an absolute executable path to use a
 local installation. No physical machine or audio output is required.
 
-The first session checks 2,000 frames for overlapping balls, late sprite writes
-and music calls outside 19,656 ± 6 emulated cycles. The second uses the monitor
-to invoke game routines and check level changes, power-ups, sprite enable bits,
-music selection and sound effect requests. These checks measure emulated timing
-and state. They cannot detect audible distortion or host audio latency.
+The suite checks subpixel movement, rebounds, paddle spin and speed limits
+by calling the assembled routines in the VICE monitor. A stress test forces
+three simultaneous brick hits per frame for 200 frames with music and sound
+effects active. It reports the peak cycles from the music call to interrupt
+cleanup and checks that sprite positions are ready before the playfield.
+
+The intro test checks 2,000 frames for ball overlaps, late sprite writes and
+music calls outside 19,656 ± 6 emulated cycles. The gameplay test checks
+level changes, power-ups, sprite enable bits, music and effect requests.
+These tests measure emulated timing and state. They cannot detect audible
+distortion or host audio latency.
 
 ## Theia UI E2E
 

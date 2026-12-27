@@ -5,8 +5,10 @@ hackathon. It grew into a Commodore Commander showcase that you can play,
 debug and change.
 
 Steer the paddle to keep the ball in play and clear seven screens of bricks.
-Press fire as the ball lands for a stronger bounce. Look for bricks that
-widen the paddle, draw the ball towards it or release an extra ball.
+Hit near the centre for a straight rebound or near an edge for an angled
+shot. Move the paddle at impact to add spin. Press fire as the ball lands
+for a stronger bounce. Some bricks widen the paddle, attract the ball or
+release an extra ball. You lose a life when the last ball falls.
 
 Open the parent **example-workspace** folder in Commodore Commander. The
 build tasks and launches live in that folder’s `.theia` directory.
@@ -40,6 +42,11 @@ the VIC-II bitmap mode and copying colour RAM.
 - Follow `irq_1` to see how `Score.play` advances the music and effects
   together. Open [library/audio.asm](library/audio.asm) to trace the named
   effects back to the score declared at the top of [ricochet.asm](ricochet.asm).
+- Break at `swept_brick` in [library/physics.asm](library/physics.asm) to
+  see which edge of the ball entered a brick. The ball keeps fractional
+  movement in sixteenths of a pixel and can move up to seven pixels per
+  axis per frame. The next interrupt publishes the resolved coordinates
+  before the raster reaches the playfield.
 - To inspect gameplay, break at `start_game` and watch `CurrentLevel`,
   `BrickCount` and `wHudScore` while playing.
 
