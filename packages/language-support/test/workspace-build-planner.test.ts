@@ -813,25 +813,27 @@ test('CCScreen tracks screens relative to imported ASM and ignores unrelated cha
   assert.deepEqual(ignored.affectedPrograms, []);
 });
 
-test('CCCharset alone tracks the font used by an imported assembly file', async t => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-charset-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(path.join(root, 'lib'));
-  await writeFile(path.join(root, 'game.asm'), [
-    '.plugin "net.resheim.cc.kickass.CCCharset"',
-    '#import "lib/font.asm"'
-  ].join('\n'));
-  await writeFile(path.join(root, 'lib/font.asm'), [
-    '// CCCharset("../other.charset")',
-    '  CCCharset("../custom font.charset", $30, 10)'
-  ].join('\n'));
-  await writeFile(path.join(root, 'other.asm'), '*=$2000\nrts\n');
-  const planner = new KickAssemblerWorkspaceBuildPlanner();
-  const font = path.join(root, 'custom font.charset');
-  const plan = await planner.planWorkspaceBuild(root, font);
-  assert.deepEqual(plan.affectedPrograms.map(p => p.name), ['game']);
-  assert.equal(plan.affectedPrograms[0]?.usesGraphicsPlugin, true);
-  assert.deepEqual(plan.affectedPrograms[0]?.generatedAssetPaths, [font]);
-  const ignored = await planner.planWorkspaceBuild(root, path.join(root, 'other.charset'));
-  assert.deepEqual(ignored.affectedPrograms, []);
-});
+for (const [macro, extension] of [['CCCharset', 'charset'], ['CCSprite', 'sprite']] as const) {
+  test(`${macro} tracks assets relative to imported assembly files`, async t => {
+    const root = await mkdtemp(path.join(os.tmpdir(), `cc-${extension}-`));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    await mkdir(path.join(root, 'lib'));
+    await writeFile(path.join(root, 'game.asm'), [
+      `.plugin "net.resheim.cc.kickass.${macro}"`,
+      '#import "lib/art.asm"'
+    ].join('\n'));
+    await writeFile(path.join(root, 'lib/art.asm'), [
+      `// ${macro}("../other.${extension}")`,
+      `  ${macro}("../custom asset.${extension}", 0, 2)`
+    ].join('\n'));
+    await writeFile(path.join(root, 'other.asm'), '*=$2000\nrts\n');
+    const planner = new KickAssemblerWorkspaceBuildPlanner();
+    const asset = path.join(root, `custom asset.${extension}`);
+    const plan = await planner.planWorkspaceBuild(root, asset);
+    assert.deepEqual(plan.affectedPrograms.map(p => p.name), ['game']);
+    assert.equal(plan.affectedPrograms[0]?.usesGraphicsPlugin, true);
+    assert.deepEqual(plan.affectedPrograms[0]?.generatedAssetPaths, [asset]);
+    const ignored = await planner.planWorkspaceBuild(root, path.join(root, `other.${extension}`));
+    assert.deepEqual(ignored.affectedPrograms, []);
+  });
+}

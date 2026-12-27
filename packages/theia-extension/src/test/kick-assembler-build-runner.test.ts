@@ -7,6 +7,9 @@ import { test } from 'node:test';
 import {
   bytesToCharacterSetDocument, serializeCharacterSetDocument
 } from '../common/commodore-character-set-format';
+import {
+  bytesToSpriteSheetDocument, serializeSpriteDocument
+} from '../common/commodore-sprite-format';
 import type { KickAssemblerBuildProgram } from '@commodore-commander/language-support';
 import {
   createDefaultScreenDocument, serializeScreenDocument, setScreenCell
@@ -106,6 +109,24 @@ test('CCScreen emits native screen bytes without SIDScore and rejects incomplete
   assert.match(output, /title\.screen.*expected 2 cells/);
 });
 
+function graphicsAssembler(root: string, entryPath: string, macro: string) {
+  const build = {
+    ...program, entryPath, javaRuntime: 'java', usesGraphicsPlugin: true,
+    kickAssemblerJar: getBundledKickAssemblerJarPath(),
+    outputDirectoryPath: root, workingDirectoryPath: root
+  };
+  return async (calls: string[]) => {
+    await writeFile(entryPath, [
+      `.plugin "net.resheim.cc.kickass.${macro}"`, '*=$2800', ...calls
+    ].join('\n'));
+    let output = '';
+    const result = await runKickAssemblerProgram(build, {
+      onOutput: (_, chunk) => { output += chunk; }
+    });
+    return { succeeded: result.succeeded, output };
+  };
+}
+
 test('CCCharset emits a full font and glyph ranges and reports invalid inputs', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'cc-charset-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -114,21 +135,7 @@ test('CCCharset emits a full font and glyph ranges and reports invalid inputs', 
   const bytes = Buffer.from(Array.from({ length: 2048 }, (_, i) => (i + (i >> 3)) & 255));
   const font = bytesToCharacterSetDocument(bytes);
   await writeFile(source, serializeCharacterSetDocument(font));
-  const build = {
-    ...program, entryPath, javaRuntime: 'java', usesGraphicsPlugin: true,
-    kickAssemblerJar: getBundledKickAssemblerJarPath(),
-    outputDirectoryPath: root, workingDirectoryPath: root
-  };
-  const assemble = async (calls: string[]) => {
-    await writeFile(entryPath, [
-      '.plugin "net.resheim.cc.kickass.CCCharset"', '*=$2800', ...calls
-    ].join('\n'));
-    let output = '';
-    const result = await runKickAssemblerProgram(build, {
-      onOutput: (_, chunk) => { output += chunk; }
-    });
-    return { succeeded: result.succeeded, output };
-  };
+  const assemble = graphicsAssembler(root, entryPath, 'CCCharset');
   const full = 'CCCharset("font.charset")';
   const valid = await assemble([full, 'CCCharset("font.charset", $fe, 2)']);
   assert.equal(valid.succeeded, true, valid.output);
@@ -142,4 +149,31 @@ test('CCCharset emits a full font and glyph ranges and reports invalid inputs', 
   const malformed = await assemble([full]);
   assert.equal(malformed.succeeded, false);
   assert.match(malformed.output, /font\.charset.*glyph 17/);
+});
+
+test('CCSprite emits sheets, individual slots, ranges and legacy sprite data', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-sprite-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const assemble = graphicsAssembler(root, path.join(root, 'art.asm'), 'CCSprite');
+  const source = path.join(root, 'ship.sprite');
+  const bytes = Buffer.from(Array.from({ length: 192 }, (_, i) => i + 1));
+  const sheet = bytesToSpriteSheetDocument(bytes, 'Ship', { colorMode: 'multicolor' });
+  await writeFile(source, serializeSpriteDocument(sheet));
+  const full = 'CCSprite("ship.sprite")';
+  const result = await assemble([full, 'CCSprite("ship.sprite", 2)', 'CCSprite("ship.sprite", 1, 2)']);
+  assert.equal(result.succeeded, true, result.output);
+  const output = path.join(root, 'art.prg');
+  assert.deepEqual(await readFile(output),
+    Buffer.concat([Buffer.from([0, 0x28]), bytes, bytes.subarray(128), bytes.subarray(64)]));
+  const invalid = await assemble(['CCSprite("ship.sprite", 2, 2)']);
+  assert.equal(invalid.succeeded, false);
+  assert.match(invalid.output, /ship\.sprite.*frame range/);
+  await writeFile(source, JSON.stringify({ ...sheet, frames: undefined }));
+  const legacy = await assemble([full]);
+  assert.equal(legacy.succeeded, true, legacy.output);
+  assert.deepEqual((await readFile(output)).subarray(2), bytes.subarray(0, 64));
+  await writeFile(source, JSON.stringify({ ...sheet, frames: [{ data: 'FF' }] }));
+  const malformed = await assemble([full]);
+  assert.equal(malformed.succeeded, false);
+  assert.match(malformed.output, /ship\.sprite.*128 hex digits for frame 0/);
 });

@@ -152,3 +152,27 @@ The `target` block stores the editor's intended runtime placement:
 - `c128VicMode`: records that C128 output targets the 40-column VIC-IIe path.
 - `c64dtvExtendedPalette`: records C64DTV extended-palette intent while keeping
   the bitmap bytes VIC-II compatible.
+
+## Use sprites in Kick Assembler
+
+Register the bundled plugin in the main ASM file. Place the sprite data on
+a 64-byte boundary in the active VIC-II bank.
+
+```asm
+.plugin "net.resheim.cc.kickass.CCSprite"
+* = $2000
+ship:
+    CCSprite("graphics/ship.sprite")
+```
+
+The macro writes every frame in order, including the unused final byte of
+each 64-byte slot. It also accepts older files with a single top-level
+`data` field. The program controls sprite pointers, colors, expansion,
+display mode and animation timing.
+
+- `CCSprite("ship.sprite", 0)` emits just the first frame.
+- `CCSprite("ship.sprite", 2, 3)` emits frames 2 through 4, using 192 bytes.
+
+Frame indices start at zero. Literal paths resolve relative to the ASM file
+containing the call. Commander tracks these paths for automatic builds. For
+computed paths, list the graphics directory in the task’s `generatedAssets`.

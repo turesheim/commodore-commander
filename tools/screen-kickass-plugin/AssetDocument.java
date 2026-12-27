@@ -10,6 +10,7 @@ import com.google.gson.stream.JsonToken;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HexFormat;
 
 final class AssetDocument {
   private AssetDocument() {}
@@ -28,6 +29,19 @@ final class AssetDocument {
     }
     number(document, "version", 1, 1);
     return document;
+  }
+
+  static void copyHex(JsonElement data, String label, byte[] output, int offset, int length) {
+    if (data == null || !data.isJsonPrimitive() || !data.getAsJsonPrimitive().isString()
+        || data.getAsString().length() != length * 2) {
+      throw new IllegalArgumentException("expected " + (length * 2) + " hex digits for " + label);
+    }
+    try {
+      byte[] bytes = HexFormat.of().parseHex(data.getAsString());
+      System.arraycopy(bytes, 0, output, offset, length);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException("invalid hex digits for " + label, e);
+    }
   }
 
   static int number(JsonObject object, String field, int min, int max) {

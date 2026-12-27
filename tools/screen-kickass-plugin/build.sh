@@ -9,7 +9,7 @@ if [[ ! -f "$gson" ]]; then
 fi
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-javac --release 17 -cp "$root/resources/KickAss.jar:$gson" -d "$out" AssetDocument.java CCScreen.java CCCharset.java
+javac --release 17 -cp "$root/resources/KickAss.jar:$gson" -d "$out" AssetDocument.java CCScreen.java CCCharset.java CCSprite.java
 (cd "$out" && jar xf "$gson" com/google/gson/)
 mkdir -p "$out/META-INF"
 cp LICENSE-gson.txt "$out/META-INF/"

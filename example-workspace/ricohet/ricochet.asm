@@ -10,6 +10,7 @@
 
 .plugin "net.resheim.cc.kickass.CCScreen"
 .plugin "net.resheim.cc.kickass.CCCharset"
+.plugin "net.resheim.cc.kickass.CCSprite"
 .plugin "net.resheim.cc.sidscore.kickass.SIDScoreArchive"
 SIDScore("Ricochet.sidscore", "Score", $3000)
 .var titleScreenBinary = LoadBinary("title.koa", BF_KOALA)
