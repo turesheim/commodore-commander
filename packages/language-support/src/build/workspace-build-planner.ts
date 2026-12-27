@@ -18,9 +18,8 @@ import {
 } from './kick-assembler-build-configuration.ts';
 
 import { DEFAULT_KICK_ASSEMBLER_EXCLUDED_DIRECTORY_NAMES } from '../project/kick-assembler-source-discovery.ts';
+import { assetLiteral, assetMacros, endsInsideAsmBlockComment } from '../features/kick-assembler-assets.ts';
 
-const GRAPHICS_PLUGIN = /^\s*\.plugin\s+"net\.resheim\.cc\.kickass\.CC(?:Screen|Charset|Sprite)"/u;
-const GRAPHICS_CALL = /^\s*:?CC(?:Screen|Charset|Sprite)\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*[,)]/u;
 const SID_SCORE_DIRECTIVE = /^\s*\/\/\s*@sidscore\b/iu;
 const SID_SCORE_MACRO = /^\s*SIDScore\s*\(/u;
 const SID_SCORE_CALL = /^\s*SIDScore\s*\(\s*"((?:\\["\\]|[^"\\])*)"\s*,\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*,\s*(\$[0-9a-fA-F]+|[0-9]+)\s*\)\s*(?:\/\/.*)?$/u;
@@ -395,11 +394,13 @@ async function collectPluginDeclarations(
       } else if (/^\s*#endif\b/iu.test(line)) {
         conditionalDepth = Math.max(0, conditionalDepth - 1);
       }
-      if (GRAPHICS_PLUGIN.test(line)) usesGraphicsPlugin = true;
-      const asset = GRAPHICS_CALL.exec(line);
-      if (asset) {
-        const filename = asset[1]!.replace(/\\(["\\])/gu, '$1');
-        graphicsPaths.add(path.resolve(path.dirname(assemblyPath), filename));
+      const plugin = /^\s*\.plugin\s+"([^"]+)"/u.exec(line);
+      if (plugin && assetMacros.some(item => item.name !== 'SIDScore' && item.plugin === plugin[1])) {
+        usesGraphicsPlugin = true;
+      }
+      const asset = assetLiteral(line, index);
+      if (asset && asset.macro.name !== 'SIDScore') {
+        graphicsPaths.add(path.resolve(path.dirname(assemblyPath), asset.path));
       }
       const macro = SID_SCORE_MACRO.test(line);
       if (!macro && !SID_SCORE_DIRECTIVE.test(line)) {
@@ -440,38 +441,6 @@ async function collectPluginDeclarations(
     }
   }
   return { declarations, graphicsPaths, usesGraphicsPlugin };
-}
-
-function endsInsideAsmBlockComment(line: string, startedInside: boolean): boolean {
-  let inside = startedInside;
-  let quote: '"' | "'" | undefined;
-  for (let index = 0; index < line.length - 1; index += 1) {
-    const pair = line.slice(index, index + 2);
-    if (inside) {
-      if (pair === '*/') {
-        inside = false;
-        index += 1;
-      }
-      continue;
-    }
-    if (quote) {
-      if (line[index] === '\\') {
-        index += 1;
-      } else if (line[index] === quote) {
-        quote = undefined;
-      }
-      continue;
-    }
-    if (line[index] === '"' || line[index] === "'") {
-      quote = line[index] as '"' | "'";
-    } else if (pair === '//') {
-      break;
-    } else if (pair === '/*') {
-      inside = true;
-      index += 1;
-    }
-  }
-  return inside;
 }
 
 function mergeSidScoreModules(
