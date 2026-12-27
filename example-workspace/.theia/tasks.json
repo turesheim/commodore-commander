@@ -89,7 +89,7 @@
       "entryFile": "ricohet/ricochet.asm",
       "group": "build",
       "generatedAssets": [
-        "ricohet/title.koa",
+        "ricohet/title.bitmap",
         "ricohet/graphics"
       ]
     },
@@ -101,7 +101,7 @@
       "entryFile": "ricohet/koala.asm",
       "group": "build",
       "generatedAssets": [
-        "ricohet/title.koa"
+        "ricohet/title.bitmap"
       ]
     }
   ]

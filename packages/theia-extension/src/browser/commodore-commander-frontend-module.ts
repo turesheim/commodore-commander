@@ -102,6 +102,7 @@ import {
   CommodoreCharacterSetWidget,
   type CommodoreCharacterSetWidgetOptions
 } from './commodore-character-set-widget';
+import { BITMAP_EDITOR, BitmapContribution, BitmapWidget } from './commodore-bitmap';
 import {
   CommodoreScreenContribution
 } from './commodore-screen-contribution';
@@ -349,6 +350,20 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
   bind(CommandContribution).toService(CommodoreCharacterSetContribution);
   bind(MenuContribution).toService(CommodoreCharacterSetContribution);
   bind(OpenHandler).toService(CommodoreCharacterSetContribution);
+  bind(BitmapWidget).toSelf();
+  bind(WidgetFactory).toDynamicValue(context => ({
+    id: BITMAP_EDITOR,
+    createWidget: async (options?: { uri: string }) => {
+      if (!options?.uri) throw new Error('Bitmap editor requires a resource URI.');
+      const widget = context.container.get(BitmapWidget);
+      await widget.initialize(new URI(options.uri));
+      return widget;
+    }
+  })).inSingletonScope();
+  bind(BitmapContribution).toSelf().inSingletonScope();
+  bind(CommandContribution).toService(BitmapContribution);
+  bind(MenuContribution).toService(BitmapContribution);
+  bind(OpenHandler).toService(BitmapContribution);
   bind(CommodoreScreenWidget).toSelf();
   bind(WidgetFactory)
     .toDynamicValue((context) => ({

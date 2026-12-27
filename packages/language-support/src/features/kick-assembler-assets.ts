@@ -5,6 +5,11 @@ const graphics = 'net.resheim.cc.kickass.';
 
 export const assetMacros = [
   {
+    name: 'CCBitmap', extension: '.bitmap', plugin: graphics + 'CCBitmap',
+    signature: 'CCBitmap("file.bitmap" [, "all" | "bitmap" | "screen" | "colors" | "background"])',
+    description: 'Emits a multicolor picture without the load address, or one selected memory block.'
+  },
+  {
     name: 'CCScreen', extension: '.screen', plugin: graphics + 'CCScreen',
     signature: 'CCScreen("file.screen" [, "both" | "codes" | "colors" [, colorMask]])',
     description: 'Emits screen codes followed by color RAM in row-major order. Select one block or both. The optional mask sets high bits in color bytes.'
