@@ -205,10 +205,6 @@ tempXa:
 tempYa:
     .byte %00000000
 
-column:
-    .byte %00000000
-row:
-    .byte %00000000
 /*
     Indicates which axis the latest brick collision touched.
 */
@@ -255,17 +251,7 @@ ballCollisionSavedIndex:
 */
 spriteRemoved:
     .byte $00
-/*
-    Keep track of these two variables while debugging
-    Press CMD/CTRL+W to see the actual values in the C64 Debugger.
-*/
-//.watch column
-//.watch row
 
-reslo:
-    .byte %00000000
-balllo:
-    .byte %00000000
 draw_sprite:
     lda mode
     cmp #MODE_INTRO
@@ -369,85 +355,30 @@ rts
     Perform horizontal movement
 */
 move_horizontally:
-    jsr h_acceleration          // Apply horizontal acceleration
+    // Field accessors leave X pointing at the current sprite record.
     jsr get_xv
     clc
-    cmp #$00                    // Compare with signed integer
-    bmi move_left               // Move left if value is negative
-    bpl move_right              // Move right if value is positive
-rts
-/*
-    Move current sprite left
-*/
+    adc SpriteMem + xa,x
+    jsr store_xv                // Clamp and return the new velocity in A
+    cmp #0
+    bmi move_left
+
+    jsr shift_right
+    adc SpriteMem + xl,x        // shift_right clears carry
+    sta SpriteMem + xl,x
+    jmp check_right_edge
+
 move_left:
-    jsr get_xv                  // Get the X-velocity (which is negative)
-    eor #$ff                    // Flip the sign so that we get a positive number
+    eor #$ff
     clc
-    adc #$01                    // fix after flip
-    jsr shift_right             // Apply only the 5 MSB of velocity
-    sta temp                    // Store the new value in a variable
-    jsr get_xl
+    adc #1
+    jsr shift_right
+    sta temp
+    lda SpriteMem + xl,x
     sec
-    sbc temp                    // Move left by the amount of velocity
-    jsr store_xl
-    jsr left_edge
-rts
-
-/*
-    Move current sprite right
-*/
-move_right:
-    jsr get_xv                  // Get the X-velocity (a positive number)
-    jsr shift_right             // Apply only the 5 MSB of velocity
-    sta temp                    // Store the value in a temporary variable
-    jsr get_xl
-    clc
-    adc temp                    // Move right by the amount of velocity
-    jsr store_xl
-    jsr right_edge
-rts
-
-/*
-    Apply the acceleration to the velocity, moving up. Once passing $FF (-1) the
-    direction will change to moving downwards. This transition causes some
-    velocity to be lost.
-*/
-bounce_up:
-    jsr get_yv
-    clc
-    adc #Gravity                // Simulate gravity
-    jsr store_yv
-    bounce_up_end:
-rts
-
-/*
-    Apply the acceleration to the velocity, moving down. Make sure that the
-    maximum value of #$7f is not exceeded because that would mean moving up.
-*/
-fall_down:
-    jsr get_yv
-    clc
-    adc #Gravity                // Simulate gravity
-    cmp #$80                    // Never go negative
-    bpl fall_down_end
-    jsr store_yv
-    fall_down_end:
-rts
-
-/*
-    Apply horizontal acceleration from input
-*/
-h_acceleration:
-    jsr get_xa
-    sta temp                    // Store the new value in a variable
-    jsr get_xv
-    clc
-    adc temp                    // Add acceleration to velocity
-    clv                         // Clear the overflow flag
-    bvs h_acceleration_end      // Do not store the value if the sign was flipped
-    jsr store_xv
-    h_acceleration_end:
-rts
+    sbc temp
+    sta SpriteMem + xl,x
+    jmp check_left_edge
 
 /*
     Perform vertical movement
@@ -458,9 +389,7 @@ move_vertically:
     bne resting_on_paddle
 
     jsr v_acceleration          // Apply vertical acceleration
-    jsr get_yv
-    clc
-    cmp #$00                    // Compare with signed integer
+    lda SpriteMem + yv,x
     bmi up                      // Move up if value is negative
     bpl move_down               // Move down if value is positive
 
@@ -474,33 +403,38 @@ rts
     Apply vertical acceleration from input along with gravity
 */
 v_acceleration:
-    jsr get_ya
-    sta temp                    // Store the new value in a variable
-    jsr get_yv
-    clv                         // Clear the overflow flag
-    adc temp                    // Add Y to A
+    // get_flags left X at the sprite record. Keep the incoming carry.
+    lda SpriteMem + yv,x
+    adc SpriteMem + ya,x
     bvs v_acceleration_end      // Do not store the value if the sign was flipped
     jsr store_yv
-    // -- Apply gravity
-    cmp #$00                    // Compare with signed integer
-    bpl fall_down               // Move down if value is positive
-    bmi bounce_up               // Move up if value is negative
-    v_acceleration_end:
-rts
+    // Gravity may reverse upward motion, but must never wrap a fall
+    // into an upward velocity. A still holds the clamped velocity.
+    cmp #0
+    bmi apply_gravity
+    clc
+    adc #Gravity
+    bmi v_acceleration_end
+    jmp store_yv
+apply_gravity:
+    clc
+    adc #Gravity
+    jmp store_yv
+v_acceleration_end:
+    rts
 
 /*
     Move current sprite upwards
 */
 up:
-    jsr get_yv                  // Get the Y-velocity (a negative number)
     eor #$ff                    // Flip the sign so that we get a positive number
     clc
     jsr shift_right             // Apply only the 5 MSB of velocity
     sta temp                    // Store the new value in a variable
-    jsr get_yl
+    lda SpriteMem + yl,x
     sec                         // Set the carry flag
     sbc temp                    // Move up by the amount of velocity
-    jsr store_yl
+    sta SpriteMem + yl,x
     cmp #ScreenTopEdge          // Is top of screen hit?
     bcs up_done
     lda #ScreenTopEdge
@@ -541,35 +475,16 @@ move_down:
 
     // Make sure we don't move below the bottom of the screen, so do not
     // apply the velocity if the edge has already been hit.
-    jsr get_yl
-    cmp #ScreenBottomEdge       // Is bottom of screen hit?
+    lda SpriteMem + yl,x
+    cmp #ScreenBottomEdge
     bcs move_down_end
 
-    // OK go on and move the sprite
-    jsr get_yv                  // Get the Y-velocity (a positive number)
-    jsr shift_right             // Apply only the 5 MSB of velocity
-    sta temp                    // Store the value in a temporary variable
-
-    jsr get_yl
-    clc
-    adc temp                    // Move down by the amount of velocity
-    sta temp
-
-    // Only actually move down if the ball has not already collided with the
-    // paddle
-    jsr get_flags
-    and #%00000001
-    bne store_position
-
-    store_position:
-      lda temp
-      jsr store_yl
-      cmp #ScreenBottomEdge     // Is bottom of screen hit?
-      /*
-          We don't want a normal bouncing effect, but rather loose a life and
-          start again with a new ball.
-      */
-      bcs ball_lost
+    lda SpriteMem + yv,x
+    jsr shift_right
+    adc SpriteMem + yl,x
+    sta SpriteMem + yl,x
+    cmp #ScreenBottomEdge
+    bcs ball_lost
     move_down_end:
 rts
 /*
@@ -1036,6 +951,7 @@ rts
 */
 right_edge:
 	jsr get_xl
+check_right_edge:
 	cmp #ScreenRightEdge
 	bcc right_edge_done
 	lda #ScreenRightEdge
@@ -1050,6 +966,7 @@ rts
 */
 left_edge:
 	jsr get_xl
+check_left_edge:
 	cmp #ScreenLeftEdge
 	bcs left_edge_done
 	lda #ScreenLeftEdge
@@ -1058,17 +975,14 @@ left_edge:
 left_edge_done:
 rts
 
+// Convert velocity magnitude to pixels and leave carry clear for addition.
 shift_right:
+    lsr
+    lsr
+    lsr
+    lsr
     clc
-    ror
-    clc
-    ror
-    clc
-    ror
-    clc
-    ror
-    clc
-rts
+    rts
 
 /*******************************************************************************
  BRICK COLLISION HANDLING
@@ -1117,6 +1031,19 @@ rts
     rts
 
     continue_check:
+        // All four probes use the same origin. Preserve the original SBC
+        // carry adjustment at the top and left edges of the visible screen.
+        jsr get_xl
+        sec
+        sbc #VIS_SCREEN_LEFT
+        adc #0
+        sta ZeroPage10
+        lda SpriteMem + yl,x
+        sec
+        sbc #VIS_SCREEN_TOP
+        adc #0
+        sta ZeroPage11
+
         lda #BrickCollisionAxisVertical
         sta brickCollisionAxis
         // Test Pt – TOP
@@ -1335,59 +1262,35 @@ spawn_extra_ball_restore:
 rts
 
 check_paddle_collision:
-
-    // Do not perform the check if the paddle is the current sprite
     lda SpriteIndex
-    cmp #$00
-    beq end_check_paddle_collision
+    beq mark_paddle_contact     // Preserve the paddle's own contact flag
 
-    // Reset the collision with paddle flag
     jsr get_flags
     and #%11111110
-    jsr store_flags
+    sta SpriteMem + f,x
 
-    jsr get_xl                  // x-position LSB of ball
-    sta balllo
-
-    lda balllo
+    lda SpriteMem + xl,x
     clc
     adc #BallOffset
-    sta temp1                   // Ball left edge (visible pixels)
-
-    lda temp1
+    sta temp1                   // Ball left edge
     clc
     adc #BallWidth
-    sta temp2                   // Ball right edge (visible pixels)
+    cmp SpriteMem               // Ball right edge vs paddle left
+    bcc no_paddle_contact
 
     lda SpriteMem
-    sta temp                    // Paddle left edge
-
-    lda temp
     clc
     adc paddleWidthCurrent
-    sta reslo                   // Paddle right edge
-
-    lda temp2
-    cmp temp
-    bcc left_of_paddle          // Ball entirely left of the paddle
-
-    lda temp1
-    cmp reslo
-    bcs right_of_paddle         // Ball entirely right of the paddle
+    cmp temp1                   // Paddle right edge must be strictly beyond ball left
+    bcc no_paddle_contact
+    beq no_paddle_contact
 
     jsr bounce_off_paddle
-    jsr end_check_paddle_collision
-    rts
-
-    left_of_paddle:
-        rts
-    right_of_paddle:
-        rts
-    end_check_paddle_collision:
-        // store collision flag
-        jsr get_flags
-        ora #%00000001
-        jsr store_flags
+mark_paddle_contact:
+    jsr get_flags
+    ora #%00000001
+    sta SpriteMem + f,x
+no_paddle_contact:
     rts
 
 // Publish all positions before the raster reaches the playfield.
@@ -1630,8 +1533,7 @@ bounce_off_paddle:
     jsr get_yl
     cmp #TopOfPaddle
     bcs bounce_off_paddle_check_fire
-    jsr end_check_paddle_collision
-rts
+    rts                         // Caller records horizontal contact
 
     // Is the fire button pressed?
 bounce_off_paddle_check_fire:
@@ -1831,54 +1733,40 @@ end_brick_updates:
     Used to determine whether or not a character is hit by a ball
 */
 .macro LIBSPRITE_COLLISION(xOffset, yOffset) {
-    jsr get_xl
-    sec
-    sbc #VIS_SCREEN_LEFT
-    adc #xOffset
-    sta ZeroPage10
-    jsr get_yl
-    sec
-    sbc #VIS_SCREEN_TOP
-    adc #yOffset
-    sta ZeroPage11
+    lda #xOffset
+    ldx #yOffset
     jsr get_brick_at_xy
     cmp #$80
-    bcs character_hit           // If A ≥ 128 (first brick character)
+    bcs character_hit
 }
 
+// A and X hold pixel offsets. Leave the row pointer and Y ready for clear_brick.
 get_brick_at_xy:
-    lda ZeroPage10
-    cmp #$d0                    // Discard values outside the playfield (>= 208)
-    bcs no_brick
-    lsr                         // MSB -> C, divide by 2
-    lsr                         // Divide by 2 again
-    lsr                         // Divide by 2 again
-    lsr                         // Deal with having double witdh blocks
-    asl
-    cmp #23                      // Bail out if the column would be outside the playfield
-    bcs no_brick
-    sta column
-
-    lda ZeroPage11
-    cmp #$d1                    // Ignore rows outside the playable area (>= 209)
-    bcs no_brick
-    lsr                         // Divide by 2
-    lsr                         // Divide by 2 again
-    lsr                         // And divide by 2 a last time
-    cmp #24                     // Bail out if the row would exceed 24
-    bcs no_brick
-    sta row                     // Store it for later
-
-    ldx row
+    clc
+    adc ZeroPage10
+    // Two character cells per brick, 12 bricks per row.
+    cmp #12*16
+    bcs !+
+    lsr
+    lsr
+    lsr
+    and #$fe
+    tay
+    txa
+    clc
+    adc ZeroPage11
+    cmp #24*8
+    bcs !+
+    lsr
+    lsr
+    lsr
+    tax
     lda ScreenMemLowByte,x
     sta ZeroPage_PtrLo
     lda ScreenMemHighByte,x
     sta ZeroPage_PtrHi
-
-    ldy column
     lda (ZeroPage_PtrLo),y
     rts
-
-no_brick:
-    lda #$00
+!:
+    lda #0
     rts
