@@ -91,7 +91,7 @@ these settings. See [Debugger User Guide](debugger-user-guide.md).
 
 ## C64 Ultimate
 
-You can run a local PRG on a network-connected C64 Ultimate without
+You can run a local PRG or D64 on a network-connected C64 Ultimate without
 installing Java or VICE. Use a trusted network. The Ultimate REST API uses
 plain HTTP, including for the optional network password.
 
@@ -103,7 +103,7 @@ computer. Use the **Active IP address** shown there. If it reads
 See the [C64 Ultimate user guide, Getting Online](https://downloads.commodore.net/documentation/C64U/c64cu-user-guide-1.2.pdf#page=147).
 
 1. Choose **Run → C64 Ultimate → Add Device**. You can also open a
-   PRG or right-click it in Explorer and choose **Run on C64 Ultimate**. If no device is
+   PRG or D64, or right-click the file in Explorer and choose **Run on C64 Ultimate**. If no device is
    configured, the same dialog opens automatically.
 2. Enter a name, hostname or IP address, and optional network password.
    The suggested device ID is used in launch configurations. If a launch
@@ -114,6 +114,12 @@ See the [C64 Ultimate user guide, Getting Online](https://downloads.commodore.ne
 4. Click **Add Device** to save the profile. A pending launch continues
    to a separate confirmation. **Reset and Run** replaces the running
    program. If an upload times out, check the hardware before retrying.
+
+For disk launches, enable one drive as device 8. Confirming replaces its
+current image with a read-only mount and runs the first closed PRG in the
+disk directory. Save any pending disk changes first. The disk stays mounted
+for later file loads. If the program upload fails after mounting, the new
+disk may already be in drive 8.
 
 Use **Run → C64 Ultimate** to edit, test or remove devices. The editor
 keeps the device ID stable. A single device is selected automatically.
@@ -169,7 +175,7 @@ still need hardware validation.
 ### Device view and machine controls
 
 Choose **Run → C64 Ultimate → Show Devices**. Each device shows its host
-and the last PRG it accepted in this session. **Refresh** checks connectivity
+and the last program it accepted in this session. **Refresh** checks connectivity
 and reads firmware information without interrupting the machine. After one
 minute or a failed request, refresh again to enable machine controls. The
 view keeps the last known firmware visible while offline.
@@ -178,9 +184,9 @@ view keeps the last known firmware visible while offline.
   releases the CPU.
 - **Reset** restarts the C64 with the current cartridge. **Reboot** reloads
   the configured cartridge before resetting. Both discard the running program.
-- **Run last PRG** sends the current contents of the last accepted local
+- **Run last program** sends the current contents of the last accepted local
   file. It does not rebuild the program. If the file was moved or deleted,
-  build again or select another PRG.
+  build again or select another PRG or D64.
 - **Run cartridge** starts a local C64 CRT image and resets the machine.
   You can also right-click a CRT in Explorer and choose **Run cartridge
   on C64 Ultimate…**. Commander accepts images up to 16 MiB. The hardware

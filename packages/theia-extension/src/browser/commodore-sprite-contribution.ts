@@ -162,6 +162,7 @@ export class CommodoreSpriteContribution
 
     try {
       const options: CommodoreSpriteWidgetOptions = {
+        kind: 'navigatable',
         uri: uri.toString()
       };
       const widget = await this.widgetManager.getOrCreateWidget<

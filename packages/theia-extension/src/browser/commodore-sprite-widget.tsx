@@ -52,6 +52,7 @@ export const COMMODORE_SPRITE_WIDGET_FACTORY_ID =
   'commodore-commander.sprite-editor';
 
 export interface CommodoreSpriteWidgetOptions {
+  readonly kind: 'navigatable';
   readonly uri: string;
 }
 
@@ -138,6 +139,11 @@ export class CommodoreSpriteWidget extends ReactWidget {
       },
       onDirtyChanged: this.dirtyChangedEmitter.event,
       onContentChanged: this.contentChangedEmitter.event,
+      createSnapshot: () => ({ value: JSON.stringify(this.document) }),
+      applySnapshot: (snapshot: Saveable.Snapshot) => {
+        const value = Saveable.Snapshot.read(snapshot);
+        if (value) this.markChanged(JSON.parse(value));
+      },
       save: () => this.save(),
       saveAs: (options: SaveAsOptions) => this.saveAs(options),
       filters: () => ({

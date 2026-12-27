@@ -83,18 +83,17 @@ memcp_nextpage:
 memcp_out:
 }
 
-/*
-    Load a screen from the address prepared in  in zeropage
-    $fe – lowest byte
-    $ff - highest byte
- */
-load_screen:
-    // Called from the game IRQ. Allow only the audio handler during the copy.
+begin_loading:
+    // During disk I/O and screen expansion, keep music running without advancing gameplay.
     lda #<irq_loading
     sta IRQRAMVECTOR
     lda #>irq_loading
     sta IRQRAMVECTOR+1
     cli
+    rts
+
+// Copy the unpacked screen at $fe/$ff, then restore the gameplay interrupt.
+load_screen:
     // Start with the characters
     lda #$00
     sta MEMCP_DSTVECT
@@ -176,42 +175,31 @@ continue_loop:
     jmp copy_loop               // Jump back to the start of the loop
 
 
+// Count the left half of each breakable brick across the whole playfield.
 calculate_brick_count:
-    lda #$00
-    sta MEMCP_CNTVECT
-    sta MEMCP_CNTVECT+1
-    lda #<SCREENRAM
-    sta MEMCP_SRCVECT
-    lda #>SCREENRAM+160         // Ignore the first four rows
-    sta MEMCP_SRCVECT+1
-    lda #$00
+    lda #0
     sta BrickCount
-
-calculate_brick_count_loop:
-    ldy MEMCP_CNTVECT
+    ldx #23
+!row:
+    lda ScreenMemLowByte,x
+    sta MEMCP_SRCVECT
+    lda ScreenMemHighByte,x
+    sta MEMCP_SRCVECT+1
+    ldy #22
+!brick:
     lda (MEMCP_SRCVECT),y
-    cmp #$80                    // First normal game brick
-    bcc calculate_brick_count_skip
-    cmp #$e0                    // Last normal game brick is at $df
-    bcs calculate_brick_count_skip
-    and #%00000001
-    bne calculate_brick_count_skip
-    inc BrickCount
-
-calculate_brick_count_skip:
-    inc MEMCP_CNTVECT
-    bne calculate_brick_count_check_end
-    inc MEMCP_SRCVECT+1
-    inc MEMCP_CNTVECT+1
-
-calculate_brick_count_check_end:
-    lda MEMCP_CNTVECT
     cmp #$80
-    bne calculate_brick_count_loop
-    lda MEMCP_CNTVECT+1
-    cmp #$02                    // No need to do the last 6-rows
-    bne calculate_brick_count_loop
-rts
+    bcc !skip+
+    cmp #$e0
+    bcs !skip+
+    inc BrickCount
+!skip:
+    dey
+    dey
+    bne !brick-
+    dex
+    bne !row-
+    rts
 
 gameUpdateScore:
     // -------- 1st digit (thousands) --------

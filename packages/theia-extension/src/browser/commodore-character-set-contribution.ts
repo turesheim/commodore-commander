@@ -163,6 +163,7 @@ export class CommodoreCharacterSetContribution
 
     try {
       const options: CommodoreCharacterSetWidgetOptions = {
+        kind: 'navigatable',
         uri: uri.toString()
       };
       const widget = await this.widgetManager.getOrCreateWidget<

@@ -36,7 +36,7 @@ export class BitmapContribution implements OpenHandler {
   }
 
   async open(uri: URI): Promise<BitmapWidget> {
-    const widget = await this.widgets.getOrCreateWidget<BitmapWidget>(BITMAP_EDITOR, { uri: uri.toString() });
+    const widget = await this.widgets.getOrCreateWidget<BitmapWidget>(BITMAP_EDITOR, { kind: 'navigatable', uri: uri.toString() });
     if (!widget.isAttached) await this.shell.addWidget(widget, { area: 'main' });
     await this.shell.activateWidget(widget.id);
     return widget;
@@ -109,6 +109,14 @@ export class BitmapWidget extends ReactWidget {
       autosaveable: false,
       get dirty() { return widget.image?.data !== widget.saved; },
       onDirtyChanged: this.dirty.event, onContentChanged: this.changed.event,
+      createSnapshot: () => ({ value: serializeBitmap(this.image) }),
+      applySnapshot: (snapshot: Saveable.Snapshot) => {
+        const value = Saveable.Snapshot.read(snapshot);
+        if (value) {
+          this.image = parseBitmap(value);
+          this.notifyEdit();
+        }
+      },
       save: () => this.save(this.uri), saveAs: options => this.save(options.target), filters: () => filters
     };
   }
@@ -126,6 +134,7 @@ export class BitmapWidget extends ReactWidget {
   }
 
   getResourceUri(): URI { return this.uri; }
+  createMoveToUri(uri: URI): URI { return uri; }
 
   private async save(uri: URI): Promise<void> {
     const snapshot = this.image.data.slice();

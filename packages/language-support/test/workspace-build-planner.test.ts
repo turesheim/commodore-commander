@@ -790,6 +790,15 @@ test('default discovery omits generated directories but follows explicit imports
   }
 });
 
+test('CCPack alone adds the bundled modifier to the assembler classpath', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-pack-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = path.join(root, 'game.asm');
+  await writeFile(source, '.plugin "net.resheim.cc.kickass.CCPack"\n*=$2000\n.modify CCPack() { .fill 100, 1 }\n');
+  const plan = await new KickAssemblerWorkspaceBuildPlanner().planWorkspaceBuild(root, source);
+  assert.equal(plan.affectedPrograms[0]?.usesGraphicsPlugin, true);
+});
+
 test('CCScreen tracks screens relative to imported ASM and ignores unrelated changes', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'cc-screen-'));
   t.after(() => rm(root, { recursive: true, force: true }));

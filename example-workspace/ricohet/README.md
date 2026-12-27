@@ -4,16 +4,27 @@ In 2020, a few engineers at Itema AS built this C64 game for fun during a
 hackathon. It grew into a Commodore Commander showcase that you can play,
 debug and change.
 
-Steer the paddle to keep the ball in play and clear seven screens of bricks.
+Steer the paddle to keep the ball in play and clear ten screens of bricks.
 Hit near the centre for a straight rebound or near an edge for an angled
 shot. Move the paddle at impact to add spin. Press fire as the ball lands
 for a stronger bounce. Some bricks widen the paddle, attract the ball or
 release an extra ball. You lose a life when the last ball falls.
 
+All ten levels include two more bonuses. Hit the yellow chevrons to **drill** through
+the next three ordinary bricks without bouncing. Hit the green **×2** brick
+to double the points for the next eight bricks. All balls share both bonuses.
+You can combine them, and both reset when the next level loads.
+
 Open the parent **example-workspace** folder in Commodore Commander. The
 build tasks and launches live in that folder’s `.theia` directory.
 
 ## Run the demo
+
+After the title image, the automatic paddle plays the intro for 30 seconds,
+then each level for 30 seconds with another 30 seconds of intro between levels.
+The intro uses three balls. Each level starts with one ball at the same
+drop point as in a normal game. The sequence repeats after level ten. Press fire during any demonstration
+to start a new game on level one.
 
 1. Open [ricochet.asm](ricochet.asm). In **Run and Debug**, choose **Ricochet!**. Press **Ctrl+F5** to run or **F5** to debug. Both build first.
 2. Let the bitmap title run for about five seconds. Three animated balls
@@ -25,6 +36,38 @@ build tasks and launches live in that folder’s `.theia` directory.
 The launch emulates a Commodore 1351 mouse on port 1. On a C64, connect a
 1351 in proportional mode or a paddle to port 1. Start with the left mouse
 button or the paddle button to select that controller for the game.
+
+## Run from disk
+
+The build creates `out/ricochet.d64`. Keep it mounted as device 8.
+The first PRG contains the game and intro. The separate PRG in the output
+folder needs the same disk for level changes.
+
+- **Emulator** — right-click the main ASM file and choose **Build and run in emulator**.
+  The launch uses VICE virtual device traps for fast loading. F5 also uses the disk.
+  If VICE stops at the ROM entry point, press F5 again to continue.
+- **C64 Ultimate** — enable a drive as device 8, then right-click the main ASM
+  file and choose **Build and Run on C64 Ultimate…**. Confirm the read-only
+  mount and reset. Save changes to the current disk before replacing it.
+- **Manual** — mount the D64 on drive 8, type `LOAD"*",8,1`, then `RUN`.
+  If a level cannot load, check the disk and press fire to retry.
+
+The border pulses while the drive loads a level. The intro stays in RAM at
+`$0900`, so returning to it needs no disk access.
+
+To keep music playing during 1541 seeks, the game copies the compatible
+C64 KERNAL into the 8 KiB of RAM under ROM at `$E000–$FFFF` during startup.
+Only disk loads use this copy. Two serial bus waits allow the raster interrupt
+to play music while individual bit transfers keep their original timing.
+Unrecognised ROMs and virtual drives that need ROM traps use the standard
+loader, so music may pause on those configurations.
+
+Kick Assembler packs each screen and its three gameplay bytes with
+`.modify CCPack()`. The ten level files occupy 28 disk blocks instead of 80.
+[The loader](library/level-loader.asm) reads one packed level at `$0C00`
+and expands it at `$1400–$1BD2` into 1,000 screen codes, 1,000 colours,
+the brick count and two ball coordinates. Both buffers are reused for
+every level. Edit the original screens and rebuild to repack the disk.
 
 Choose **Itema title screen in VICE** to study the same bitmap in isolation.
 [koala.asm](koala.asm) is a short example of loading a Koala image, selecting
@@ -58,7 +101,7 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | Editor document | Build input | Where to see the result |
 | --- | --- | --- |
 | [intro.screen](graphics/intro.screen) | Saved screen | Automatic demo after the title |
-| [level-1.screen](graphics/level-1.screen) | Saved screen | First playable level |
+| [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
 | [logo-swoosh.sprite](graphics/logo-swoosh.sprite) and [logo-ball.sprite](graphics/logo-ball.sprite) | First frame | Two layers of the logo |
@@ -68,13 +111,18 @@ The game doubles the paddle width in hardware and overlays the two logo
 layers. Edit the first frame of each static sprite. The sprite layout
 and frame selection live in [library/sprites.asm](library/sprites.asm).
 
-All seven levels use the same workflow. Choose a screen from [level 2](graphics/level-2.screen), [level 3](graphics/level-3.screen), [level 4](graphics/level-4.screen), [level 5](graphics/level-5.screen), [level 6](graphics/level-6.screen) or [level 7](graphics/level-7.screen)
+All ten levels use the same workflow. Choose [Breakout](graphics/breakout.screen),
+[Dig Dug](graphics/dig-dug.screen), [Flowers](graphics/flowers.screen),
+[Pac-Man](graphics/pac-man.screen), [Three Balls](graphics/three-balls.screen),
+[Invaders](graphics/invaders.screen), [Ladybug](graphics/ladybug.screen),
+[Block Drop](graphics/block-drop.screen), [Sky Girders](graphics/sky-girders.screen)
+or [Star Swarm](graphics/star-swarm.screen)
 and save your edits. The ball’s starting position
 is set separately in each `level_data` call in [ricochet.asm](ricochet.asm).
 
 For a first change, recolour a few cells in the intro and save.
 Changing colours leaves the collision codes intact. Keep screens at 40 × 25
-and retain all twelve ball frames. All eight screens link to the shared character set.
+and retain all twelve ball frames. All eleven screens link to the shared character set.
 Save a glyph change to refresh the open screen previews.
 
 ## Change the sound

@@ -9,7 +9,7 @@ import type { MachineCommand } from '@commodore-commander/ultimate-runtime';
 import { DebugMenus } from '@theia/debug/lib/browser/debug-frontend-application-contribution';
 import { UltimateDeviceDialog, connectionDetails } from './ultimate-device-dialog';
 import { chooseDevice } from '../common/ultimate-profiles';
-import { launchConfirmedPrg } from '../common/ultimate-launch';
+import { launchConfirmedProgram } from '../common/ultimate-launch';
 import { UltimateProfile, UltimateService } from '../common/ultimate-service';
 
 export const DEVICES = 'commodoreCommander.ultimate.devices';
@@ -253,19 +253,28 @@ export class UltimateContribution implements CommandContribution, MenuContributi
     });
   }
 
-  runPrg(uri: URI, deviceId?: string, prepare?: () => Promise<void>): Promise<void> {
+  runProgram(uri: URI, deviceId?: string, prepare?: () => Promise<void>): Promise<void> {
     return this.perform(async () => {
       const device = await this.choose(deviceId);
       if (!device) return;
       await this.service.validateHost(device.host);
       const target = `${device.name} (${device.host})`;
+      const disk = uri.path.ext.toLowerCase() === '.d64';
+      const drives = disk ? (await this.service.drives(device.host)).filter(d => d.enabled && d.bus === 8) : [];
+      if (disk && drives.length !== 1) {
+        throw new Error('Enable exactly one Ultimate drive as device 8 before running a disk image.');
+      }
+      const drive = drives[0];
+      const replace = drive?.image ? ` This replaces ${drive.image}. Unsaved disk changes may be lost.` : '';
       const dialog = new ConfirmDialog({
         title: 'Run on C64 Ultimate',
-        msg: `Reset ${target} and run ${uri.path.base}? The current program will be lost.`,
+        msg: drive
+          ? `Mount ${uri.path.base} read-only on drive ${drive.id.toUpperCase()} (8) and reset ${target} to run its first PRG? The current program will be lost.${replace}`
+          : `Reset ${target} and run ${uri.path.base}? The current program will be lost.`,
         ok: 'Reset and Run', cancel: 'Cancel'
       });
-      const sent = await launchConfirmedPrg(() => dialog.open(), prepare,
-        () => this.session(device.host).runPrg(uri.toString()));
+      const sent = await launchConfirmedProgram(() => dialog.open(), prepare,
+        () => this.session(device.host).runProgram(uri.toString(), drive));
       if (!sent) return;
       void this.messages.info(`${target} accepted ${uri.path.base} for execution.`);
     });

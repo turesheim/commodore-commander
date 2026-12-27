@@ -178,3 +178,30 @@ high bits in the color bytes, for example `CCScreen("title.screen", "both", $80)
 Use a literal path relative to the ASM file containing the call. Commander
 tracks these paths for automatic builds. For computed paths, list the graphics
 directory in the build task's `generatedAssets`.
+
+### Pack a screen
+
+Use the bundled `CCPack` modifier to compress a contiguous block during
+assembly. It accepts screen data, arbitrary bytes, or a combination of both.
+
+```asm
+.plugin "net.resheim.cc.kickass.CCScreen"
+.plugin "net.resheim.cc.kickass.CCPack"
+* = $2000
+packedScreen:
+.modify CCPack() {
+    CCScreen("graphics/title.screen")
+}
+```
+
+Decode the stream before displaying it. Read one control byte at a time.
+
+- `$00` ends the stream.
+- `$01–$7F` copies that many literal bytes from the stream.
+- `$80–$FF` copies `(control & $7F) + 3` bytes from previously decoded
+  data. The next byte gives the backward distance (1–255 bytes).
+  Copy forwards, one byte at a time, so matches can overlap.
+
+The stream contains no load address or dimensions. Reserve space for the
+original data separately and check the decoded length. Incompressible data
+can grow by one control byte per 127 literal bytes plus the terminator.

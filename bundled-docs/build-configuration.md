@@ -76,7 +76,9 @@ The task label must match exactly. When launching from source without a
 - `libraryRoots`: one or more KickAss `-libdir` roots. These also participate in
   include resolution for build planning.
 - `outputFolder`: output directory for `-odir`.
-- `runProgram`: PRG file to launch for the selected program or run. If omitted,
+- `runProgram`: PRG or D64 to launch, relative to the workspace root. For a disk build,
+  set this and the launch configuration’s `program` to the same disk image
+  (for example `out/game.d64` and `${workspaceFolder}/out/game.d64`). If omitted,
   the Run action looks for the program output name under the output folder and
   also honors Kick Assembler `.file [name="..."]` directives when creating
   default programs.
@@ -247,7 +249,7 @@ C64 Ultimate…** for a one-off run. Choose the destination and confirm
 the reset. Commander builds the resolved program with the active profile.
 
 For repeat runs, add an entry to the `configurations` array in
-`.theia/launch.json`. Use the device ID shown in **Edit Device** and the PRG
+`.theia/launch.json`. Use the device ID shown in **Edit Device** and the output
 path matching the program's `runProgram` in the active build profile.
 
 ```json
@@ -263,7 +265,7 @@ path matching the program's `runProgram` in the active build profile.
 Select this entry in Run and Debug and use **Run Without Debugging**
 (Ctrl+F5). An optional `preLaunchTask` runs instead of the automatic
 KickAssembler build. Use a foreground task that exits successfully and
-rewrites the selected PRG. A failed task, missing file or unchanged output
+rewrites the selected PRG or D64. A failed task, missing file or unchanged output
 stops the upload. Select a VICE launch configuration for F5 debugging.
 
 To see the output in Commander, [start monitoring](runtime-setup.md#live-video-and-audio)

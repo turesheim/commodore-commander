@@ -1,4 +1,4 @@
-import type { MachineCommand, UltimateInfo } from '@commodore-commander/ultimate-runtime';
+import type { MachineCommand, UltimateDrive, UltimateInfo } from '@commodore-commander/ultimate-runtime';
 import type { UltimateService } from './ultimate-service';
 
 export type DeviceAction = MachineCommand | 'cartridge';
@@ -9,7 +9,7 @@ export type DeviceAction = MachineCommand | 'cartridge';
 export class UltimateSession {
   info?: UltimateInfo;
   checkedAt?: number;
-  lastPrg?: string;
+  lastProgram?: string;
   busy = false;
   error?: string;
   readonly unsupported = new Set<DeviceAction>();
@@ -40,10 +40,11 @@ export class UltimateSession {
     return this.action('cartridge', confirm, () => this.service.runCrt(this.host, uri));
   }
 
-  async runPrg(uri: string): Promise<void> {
+  async runProgram(uri: string, drive?: UltimateDrive): Promise<void> {
     await this.execute(async () => {
-      await this.service.runPrg(this.host, uri);
-      this.lastPrg = uri;
+      if (drive) await this.service.runDisk(this.host, uri, drive);
+      else await this.service.runPrg(this.host, uri);
+      this.lastProgram = uri;
     });
   }
 

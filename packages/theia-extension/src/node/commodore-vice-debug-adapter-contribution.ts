@@ -137,7 +137,7 @@ export class CommodoreViceDebugAdapterContribution
           },
           program: {
             type: 'string',
-            description: 'Path to the PRG file to start.'
+            description: 'Path to the PRG or D64 file to start.'
           },
           debugInfo: {
             type: 'string',
