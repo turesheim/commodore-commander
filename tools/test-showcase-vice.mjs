@@ -1087,12 +1087,18 @@ function physics() {
   expect('inline name prompt', nameCell, ...Array(8).fill(45));
   expect('only name sparkles enabled', 'd015', 0xf0);
   expect('board uses playfield coordinates', 'd010', 0);
-  expect('fourth place digits 2–5', 'd008', 152, 124, 160, 124, 168, 124, 176, 124);
-  expect('first sparkle peaks', '07fc', 43, 41, 41, 41);
-  call(...Array(8).fill('name_tick'));
-  expect('staggered sparkles advance', '07fc', 41, 41, 41, 43);
-  call(...Array(32).fill('name_tick'));
-  expect('sparkle animation repeats', '07fc', 41, 41, 41, 43);
+  // Check the entire rising sweep, including the restart after two cycles.
+  const sweep = [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6];
+  for (let frame = 0; frame <= 16; frame++) {
+    if (frame) call('name_tick');
+    const phases = [0, 8, 12, 4].map(offset => (frame + offset) % 16);
+    expect('fourth place digits 2–5, tick ' + frame, 'd008',
+      ...phases.flatMap((phase, i) => [152 + i * 8, 129 - phase]));
+    expect('full sparkle sweep, tick ' + frame, '07fc', ...phases.map(phase => 41 + sweep[phase]));
+    expect('gold with white peak, tick ' + frame, 'd02b', ...phases.map(phase => sweep[phase] === 3 ? 1 : 7));
+  }
+  call(...Array(16).fill('name_tick'));
+  expect('sparkle animation repeats', '07fc', 41, 44, 46, 42);
   const tick = address('name_tick');
   function typeKey(column, bit) {
     commands.push('watch store dc00', '> c000 20 ' + tick.slice(2) + ' ' + tick.slice(0, 2) + ' 4c 00 c1',
@@ -1127,7 +1133,7 @@ function physics() {
   expect('six digit leader', hex(0x400 + 40 * 7 + 16), ...scoreText(999998));
   expect('name follows score on redraw', hex(0x400 + 40 * 11 + 7), 1, 2, 3, 4, 5, 6, 7, 8);
   call('begin_name');
-  expect('first place digits 2–5', 'd008', 152, 100, 160, 100, 168, 100, 176, 100);
+  expect('first place digits 2–5', 'd008', 152, 105, 160, 97, 168, 93, 176, 101);
   const digits = [[4, 3], [7, 0], [7, 3], [1, 0], [1, 3], [2, 0], [2, 3], [3, 0], [3, 3], [4, 0]];
   const firstName = hex(0x400 + 40 * 7 + 7);
   for (const [digit, key] of digits.entries()) {

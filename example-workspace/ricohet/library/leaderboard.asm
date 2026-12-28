@@ -167,43 +167,42 @@ begin_name:
     lda #0
     sta MSIGX
     sta SPENA
+    lda #SparkleDuration
     sta namePhase
+    lda #7
+    sta glintColour
     lda entryRank
     asl
     asl
     asl
     clc
-    adc #VIS_SCREEN_TOP+FirstRow*8+4-10
+    // The white frames at phases 7 and 8 peak on digit rows 1 and 2.
+    adc #VIS_SCREEN_TOP+FirstRow*8+1-10-7
+    sta glintY
     .for (var i=0; i<4; i++) {
-        sta SP0Y+8+2*i
-        ldx #score_glint_x(BoardScoreColumn, i)
-        stx SP0X+8+2*i
+        lda #score_glint_x(BoardScoreColumn, i)
+        sta SP0X+8+2*i
     }
     jsr name_sparkles
     jmp enable_sparkles
 
-// Only the three smallest frames fit within one eight-pixel score row.
-// Stagger the flashes and repeat every 32 ticks, even while a key is held.
+// Repeat the gameplay sweep until the player confirms a valid name.
 namePhase: .byte 0
-nameFrames: .byte 2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1
 name_sparkles:
     ldx #3
 !star:
-    lda namePhase
-    lsr
-    clc
-    adc sparklePhase,x
-    and #15
+    txa
+    asl
     tay
-    lda nameFrames,y
-    clc
-    adc #sparkleStart/64
-    sta SPRITE0PTR+4,x
-    lda #1
-    sta SP0COL+4,x
+    lda namePhase
+    jsr draw_glint
     dex
     bpl !star-
-    inc namePhase
+    dec namePhase
+    bne !done+
+    lda #SparkleDuration
+    sta namePhase
+!done:
     rts
 
 // Scan CIA1 directly because the raster IRQ replaces the KERNAL keyboard
