@@ -75,7 +75,7 @@ export class KickAssemblerBuildConsoleWidget extends ReactWidget {
               'var(--cc-vic20-label-foreground, var(--theia-descriptionForeground))',
             fontSize: '12px',
             fontWeight: 600,
-            padding: '6px 10px'
+            padding: '5px 12px'
           }}
         >
           {this.maps.length === 0 ? 'Kick Assembler build output' : <>
@@ -83,7 +83,7 @@ export class KickAssemblerBuildConsoleWidget extends ReactWidget {
               onClick={() => { this.selected = -1; this.update(); }}>Build output</button>
             <button className="theia-button" aria-pressed={this.selected >= 0}
               onClick={() => { this.selected = 0; this.update(); }}>Memory map</button>
-            {this.selected >= 0 && <select className="theia-select" style={{ maxWidth: '60%' }}
+            {this.selected >= 0 && <select className="theia-select" title={this.maps[this.selected].label}
               aria-label="Program and segment" value={this.selected}
               onChange={e => { this.selected = Number(e.target.value); this.update(); }}>
               {this.maps.map(({ label }, i) => <option value={i} key={i}>{label}</option>)}
@@ -134,27 +134,30 @@ function MemoryMap({ segment }: { segment: MemorySegment }): React.ReactElement 
     ...segment.gaps.map(block => ({ block, color: 'transparent' }))
   ].sort((a, b) => a.block.start - b.block.start);
   const gaps = segment.gaps.reduce((sum, gap) => sum + size(gap), 0);
-  return <div className="cc-assembler-memory-map" style={{ overflow: 'auto', padding: '0 12px 10px' }}>
-    <div style={{ position: 'sticky', top: 0, background: 'var(--theia-editor-background)',
-      color: 'var(--theia-editor-foreground)', padding: '6px 4px', zIndex: 1 }}>
+  return <div className="cc-assembler-memory-map">
+    <div className="cc-assembler-memory-map__overview">
       <strong>{segment.covered.toLocaleString()} bytes covered</strong>
       {' · '}{gaps.toLocaleString()} bytes in internal gaps
-      {selected && <span> · {selected.name} {range(selected)} ({size(selected)} bytes)</span>}
-      <div style={{ position: 'relative', height: 22, marginTop: 6, background: 'var(--theia-input-background)' }}>
+      {selected && <span> · {selected.name} {range(selected)} ({size(selected).toLocaleString()} bytes)</span>}
+      <div style={{ position: 'relative', height: 20, margin: '5px 0 3px', background: 'var(--theia-input-background)' }}>
         {rows.map(({ block, color }, i) => <div key={i} title={block.name + ' ' + range(block)}
           onMouseEnter={() => select(block)}
           style={{ position: 'absolute', top: 0, bottom: 0, background: color,
             left: block.start / 65536 * 100 + '%', width: size(block) / 65536 * 100 + '%', minWidth: 1,
-            outline: block === selected ? '2px solid var(--theia-focusBorder)' : undefined,
+            outlineOffset: -1, outline: block === selected ? '2px solid var(--theia-focusBorder)' : undefined,
             opacity: selected && selected !== block ? 0.55 : 1 }}/>)}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'monospace' }}>
-        {[0, 0x4000, 0x8000, 0xc000, 0xffff].map(n => <span key={n}>{address(n)}</span>)}
+      <div className="cc-assembler-memory-map__scale">
+        {[0, 0x4000, 0x8000, 0xc000, 0xffff].map((n, i) =>
+          <span key={n} style={{ left: i * 25 + '%', transform: 'translateX(' + (i === 0 ? 0 : i === 4 ? -100 : -50) + '%)' }}>
+            {address(n)}
+          </span>)}
       </div>
     </div>
     {rows.map(({ block, color }, i) => <button key={i} aria-pressed={selected === block}
       onClick={() => select(block)} onFocus={() => select(block)}
-      style={{ display: 'grid', gridTemplateColumns: '15ch 9ch 1fr', width: '100%', textAlign: 'left',
+      style={{ display: 'grid', gridTemplateColumns: '13ch 8ch minmax(0, 1fr)', columnGap: '1ch',
+        width: '100%', boxSizing: 'border-box', textAlign: 'left', overflowWrap: 'anywhere',
         fontFamily: 'monospace', padding: '3px 6px', border: 'none', borderLeft: '6px solid ' + color,
         color: 'inherit', cursor: 'pointer',
         background: selected === block ? 'var(--theia-list-hoverBackground)' : 'transparent' }}>
