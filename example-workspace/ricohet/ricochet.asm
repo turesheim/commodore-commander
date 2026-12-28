@@ -115,6 +115,7 @@ char_index   = (TITLE_BITMAP_ADDR - bank_base) / $0800
 .const BallHeight = 10
 .const BallCenterOffset = BallOffset + ( BallWidth / 2 )
 // Both paddle sprites have their first opaque pixels on row 18.
+.const SparkleDuration = 32
 .const PaddleSpriteY = $e0
 .const TopOfPaddle = PaddleSpriteY + 18 - BallTop - BallHeight
 .const PaddleWidthNormal       = 32
@@ -255,7 +256,7 @@ initialize:
     sta SPMC1                   // Set shared multicolor #2
 
     lda #$00                    // Disable xpand-y
-    sta MSIGX                   // All sprites stay within the first 256 pixels
+    sta MSIGX                   // Start all sprites in the playfield
     sta SPRYEXP
 
     lda #%00000001              // Expand horizontally for wider paddle
@@ -787,6 +788,7 @@ irq_audio_done:
     bne !input+
     jsr publish_ball_positions
     jsr publish_blasts
+    jsr publish_hud_sparkles
 !input:
     lda SpriteMem
     sta previousPaddleX

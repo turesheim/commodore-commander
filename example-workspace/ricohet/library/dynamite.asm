@@ -28,6 +28,8 @@ reset_blasts:
     sta blastMask
     sta blastSounds
     sta sparkleTicks
+    sta scoreSparkleTicks
+    sta livesSparkleTicks
     lda SPENA
     and #$0f
     sta SPENA
@@ -164,6 +166,10 @@ blast_tick:
 // Publish in the top border, after the ball coordinates. Sprites 4-7
 // share the balls' white and dark grey, with a changing flame colour.
 publish_blasts:
+    // Return effect sprites from the HUD to playfield X coordinates.
+    lda MSIGX
+    and #$0f
+    sta MSIGX
     lda SPENA
     and #$0f
     ldx blastFrame
