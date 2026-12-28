@@ -10,6 +10,10 @@ shot. Move the paddle at impact to add spin. Press fire as the ball lands
 for a stronger bounce. Some bricks widen the paddle, attract the ball or
 release an extra ball. You lose a life when the last ball falls.
 
+Gold sparkles mark a wide paddle. It grows eight pixels on each side,
+shifting inward if a wall is in the way. Cyan sparkles mark a magnet hit.
+The sparkles follow the paddle and pause while Dynamite uses sprites 4–7.
+
 Power-ups and directional speed pads pulse every 240 ms on PAL.
 Each colour lasts 60 ms.
 The whole brick brightens from dark green, dark blue, dark grey or brown
@@ -158,6 +162,7 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
+| [sparkle.sprite](graphics/sparkle.sprite) | Seven frames | Wide paddle and magnet sparkles |
 | [explosion.sprite](graphics/explosion.sprite) | Eight frames | Dynamite blasts on sprites 4–7 |
 | [ball.sprite](graphics/ball.sprite) | All frames | Twelve multicolour animation frames |
 

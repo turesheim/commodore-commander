@@ -97,6 +97,11 @@ paddleCenterCurrent:
     .byte PaddleCenterNormal
 
 paddle_update_geometry:
+    // Keep the collision box and the VIC sprite centred on the same pixel.
+    lda SpriteMem
+    clc
+    adc paddleCenterCurrent
+    pha
     lda paddleStateFlags
     and #PaddleStateWide
     bne paddle_apply_wide
@@ -114,7 +119,7 @@ paddle_apply_normal:
     sta paddleCenterCurrent
     lda #paddleSpriteData/64
     sta SPRITE0PTR
-    rts
+    jmp paddle_recentre
 
 paddle_apply_wide:
     lda #PaddleWidthWide
@@ -129,9 +134,17 @@ paddle_apply_wide:
     sta paddleCenterCurrent
     lda #widePaddleSpriteData/64
     sta SPRITE0PTR
+paddle_recentre:
+    pla
+    sec
+    sbc paddleCenterCurrent
+    jsr handle_paddle_bounds
+    sta SP0X
     rts
 
 paddle_enable_wide:
+    lda #7                      // Gold
+    jsr start_sparkles
     lda paddleStateFlags
     and #PaddleStateWide
     bne paddle_enable_wide_no_change
@@ -850,6 +863,8 @@ check_brick_collision:
     rts
 
 activate_paddle_magnet:
+    lda #3                      // Cyan
+    jsr start_sparkles
     jsr sfx_play_magnet
     lda #$00
     jsr store_xa

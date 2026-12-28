@@ -169,6 +169,7 @@ well_done_text:
 #import "library/audio.asm"
 #import "library/libSprite.asm"
 #import "library/dynamite.asm"
+#import "library/sparkle.asm"
 #import "library/libInput.asm"
 #import "library/libScreen.asm"
 #import "library/difficulty.asm"
@@ -660,7 +661,16 @@ read_controller:
     cpx #PaddleFire
     bne mouse_input               // Keyboard starts default to the 1351
     eor #$ff                    // Paddles report an absolute, reversed position
-    jmp handle_paddle_bounds
+absolute_paddle_position:
+    // Keep the same dial angle centred after the paddle grows.
+    ldx paddleCenterCurrent
+    cpx #PaddleCenterNormal
+    beq handle_paddle_bounds
+    sec
+    sbc #PaddleCenterWide-PaddleCenterNormal
+    bcs handle_paddle_bounds
+    lda #PaddleLeftBounds
+    bne handle_paddle_bounds
 
 mouse_input:
     // The 1351 reports a wrapping six-bit counter in POTX bits 1..6.
@@ -869,6 +879,7 @@ paddle_color_apply:
     sta SP0X
     lda SpriteMem+yl
     sta SP0Y
+    jsr publish_sparkles
     lda #1
     sta SpriteIndex
 animation_loop:
@@ -968,7 +979,11 @@ level0_end:
 explosionStart:
     CCSprite("graphics/explosion.sprite")
 .if (* - explosionStart != 8 * 64) .error "Expected eight explosion frames"
-.if (* > PackedLevel) .error "Explosion sprites overlap disk buffer"
+* = * "Paddle sparkles"
+sparkleStart:
+    CCSprite("graphics/sparkle.sprite")
+.if (* - sparkleStart != 7 * 64) .error "Expected seven sparkle frames"
+.if (* > PackedLevel) .error "Effect sprites overlap disk buffer"
 
 /*******************************************************************************
  INTRO KOALA DATA

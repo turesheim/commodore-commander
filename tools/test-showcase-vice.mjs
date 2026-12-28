@@ -503,7 +503,54 @@ function physics() {
     call('apply_paddle_magnetism');
     expect('magnet pulls across playfield', first, x, 100, speed, 0);
   }
+  // The four spare sprites follow the moving paddle. Render after the
+  // explosion pass just as the game does, including on the last blast frame.
+  const twinkle = ['publish_blasts', 'publish_sparkles'];
+  set('d015', 7);
+  ball(0, 108);
+  call('paddle_enable_wide', ...twinkle);
+  expect('wide paddle grows eight pixels left', address('SpriteMem'), 100);
+  expect('wide VIC position matches collisions', 'd000', 100);
+  expect('four sparkle sprites preserve both balls', 'd015', 0xf7);
+  expect('hires glints preserve multicolour balls', 'd01c', 0x0e);
+  expect('wide glints rise in staggered phases', 'd008', 94, 230, 106, 222, 118, 218, 130, 226);
+  expect('wide gold and white', 'd02b', 7, 1, 7, 7);
+  expect('four different glint frames', '07fc', 41, 44, 46, 42);
+  call('paddle_enable_wide');
+  expect('repeat pickup keeps the centre', address('SpriteMem'), 100);
+  expect('repeat pickup restarts sparkle', address('sparkleTicks'), 32);
+  for (const [dial, left] of [[0, 26], [108, 100], [255, 182]]) {
+    const pos = address('absolute_paddle_position');
+    commands.push('> c000 a9 ' + hex(dial, 2) + ' 20 ' + pos.slice(2) + ' ' + pos.slice(0, 2) + ' 4c 00 c1', 'g c000');
+    expect('absolute wide paddle dial ' + dial, address('SpriteMem'), left);
+  }
   ball(0, 100);
+  call('paddle_disable_wide_silent');
+  expect('shrink keeps the centre', address('SpriteMem'), 108);
+  for (const [start, left] of [[26, 26], [198, 182]]) {
+    ball(0, start);
+    call('paddle_enable_wide_silent');
+    expect('wide paddle clamped at ' + start, address('SpriteMem'), left);
+    call('paddle_disable_wide_silent');
+  }
+  ball(0, 100);
+  call('activate_paddle_magnet', ...twinkle);
+  expect('magnet cyan and white', 'd02b', 3, 1, 3, 3);
+  expect('normal width sparkle spacing', 'd008', 92, 230, 100, 222, 108, 218, 116, 226);
+  ball(0, 115);
+  call(...twinkle);
+  expect('moving paddle carries rising sparkles', 'd008', 107, 229);
+  set(address('blastFrame'), 8);
+  set(address('blastMask'), 0x10);
+  call(...Array(8).fill(twinkle).flat());
+  expect('blasts take priority over sparkles', 'd015', 0x17);
+  expect('explosion restores multicolour', 'd01c', 0xfe);
+  expect('sparkle timer paused', address('sparkleTicks'), 30);
+  call(...twinkle);
+  expect('sparkles resume after last explosion frame', 'd015', 0xf7);
+  call(...Array(30).fill(twinkle).flat());
+  expect('sparkles finish without disabling balls', 'd015', 7);
+  ball(0, 108);
   call('paddle_enable_wide_silent');
   set(address('paddleSpin'), 0);
   edgeShot('fast shot leaving wide paddle', 138, 112, 140, 80);
@@ -842,9 +889,10 @@ function physics() {
   checks.forEach(({ label, addr, expected }, i) => {
     assert.equal(rows[i][1], addr, label);
     const actual = rows[i][2].trim().split(/\s+/).slice(0, expected.length).map(n => parseInt(n, 16));
-    // Only the low four bits of C64 colour RAM hold colour data.
-    const colourRam = parseInt(addr, 16) >= 0xd800 && parseInt(addr, 16) < 0xdc00;
-    assert.deepEqual(colourRam ? actual.map(value => value & 15) : actual, expected, label);
+    // VIC colour registers and colour RAM both use the low nibble.
+    const location = parseInt(addr, 16);
+    const colour = (location >= 0xd020 && location <= 0xd02e) || (location >= 0xd800 && location < 0xdc00);
+    assert.deepEqual(colour ? actual.map(value => value & 15) : actual, expected, label);
   });
   console.log(checks.length + ' physics checks passed');
 }

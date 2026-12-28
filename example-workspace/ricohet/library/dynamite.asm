@@ -27,6 +27,7 @@ reset_blasts:
     sta blastFrame
     sta blastMask
     sta blastSounds
+    sta sparkleTicks
     lda SPENA
     and #$0f
     sta SPENA
@@ -174,6 +175,8 @@ publish_blasts:
     sbc blastFrame
     tax
     bne !animate+
+    lda #$fe                    // Restore multicolour after paddle sparkles
+    sta SPMC
     .for (var i=0; i<8; i++) {
         lda blastXY+i
         sta SP0X+8+i
