@@ -47,7 +47,7 @@ async function main() {
     format: 'commodore-commander.sprite', version: 1, data: '00'.repeat(64)
   }));
   await fs.writeFile(spritesPath, [
-    '.plugin "net.resheim.cc.kickass.CCSprite"', '*=$2000', 'CCSprite("art/ship.sprite")'
+    '.plugin "net.resheim.cc.kickass.CCSprite"', '*=$2000', 'CCSprite("art/ship.sprite")', 'lda #%10101010', 'sta $d020'
   ].join('\n'));
   await fs.writeFile(libraryPath, '// Distinct navigation target\n.filenamespace Library\nTarget:\n  rts\n  jsr Game.Second.loop\n');
   await fs.writeFile(path.join(library, 'lib/directions.asm'), '// Imported direction target\n!cross:\n  nop\n');
@@ -220,6 +220,16 @@ async function main() {
     console.log('Sprite snippet opened path suggestions.');
     await pressKey('Escape', 27);
     assert.equal(await evaluate(`${api}.setEditorSource(${JSON.stringify(savedSource)})`), true);
+    const number = await positionToken('lda #%10101010', '%10101010', spritesPath);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...number });
+    await until(() => evaluate(`Array.from(document.querySelectorAll('.monaco-hover')).some(el => el.textContent.includes('170 = $AA = %10101010'))`));
+    console.log('Binary immediate showed all three number formats.');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    const address = await positionToken('sta $d020', '$d020', spritesPath);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...address });
+    await until(() => evaluate(`Array.from(document.querySelectorAll('.cc-reference-hover-content')).some(el => el.textContent.includes('53280 = $D020') && /border/i.test(el.textContent))`));
+    console.log('Address conversion preserved the border register documentation.');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     const macro = await positionToken('CCSprite("art/ship.sprite")', 'CCSprite', spritesPath);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...macro });
     await until(() => evaluate(`Array.from(document.querySelectorAll('.monaco-hover')).some(el => el.textContent.includes('firstFrame'))`));

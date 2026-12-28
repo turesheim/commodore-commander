@@ -162,8 +162,7 @@ export function buildKickAssemblerSemanticTokens(
   return tokens.sort(compareSemanticTokens);
 }
 
-function scanLexicalTokens(document: TextDocumentModel): LexicalToken[] {
-  const tokens: LexicalToken[] = [];
+export function* scanLexicalTokens(document: TextDocumentModel): IterableIterator<LexicalToken> {
   const text = document.text;
   let offset = 0;
 
@@ -174,56 +173,56 @@ function scanLexicalTokens(document: TextDocumentModel): LexicalToken[] {
     if (current === '/' && next === '*') {
       const end = text.indexOf('*/', offset + 2);
       const endOffset = end >= 0 ? end + 2 : text.length;
-      tokens.push(token(document, offset, endOffset, 'comment'));
+      yield token(document, offset, endOffset, 'comment');
       offset = endOffset;
       continue;
     }
 
     if (current === '/' && next === '/') {
       const endOffset = endOfLine(text, offset + 2);
-      tokens.push(token(document, offset, endOffset, 'comment'));
+      yield token(document, offset, endOffset, 'comment');
       offset = endOffset;
       continue;
     }
 
     if (current === ';') {
       const endOffset = endOfLine(text, offset + 1);
-      tokens.push(token(document, offset, endOffset, 'comment'));
+      yield token(document, offset, endOffset, 'comment');
       offset = endOffset;
       continue;
     }
 
     if (current === '"' || current === "'") {
       const endOffset = scanQuoted(text, offset, current);
-      tokens.push(token(document, offset, endOffset, 'string'));
+      yield token(document, offset, endOffset, 'string');
       offset = endOffset;
       continue;
     }
 
     if (current === '$' && /[0-9A-Fa-f]/u.test(next ?? '')) {
       const endOffset = scanWhile(text, offset + 1, /[0-9A-Fa-f_]/u);
-      tokens.push(token(document, offset, endOffset, 'number'));
+      yield token(document, offset, endOffset, 'number');
       offset = endOffset;
       continue;
     }
 
     if (current === '%' && /[01]/u.test(next ?? '')) {
       const endOffset = scanWhile(text, offset + 1, /[01_]/u);
-      tokens.push(token(document, offset, endOffset, 'number'));
+      yield token(document, offset, endOffset, 'number');
       offset = endOffset;
       continue;
     }
 
     if (/[0-9]/u.test(current ?? '')) {
       const endOffset = scanWhile(text, offset + 1, /[0-9A-Fa-f_xX.]/u);
-      tokens.push(token(document, offset, endOffset, 'number'));
+      yield token(document, offset, endOffset, 'number');
       offset = endOffset;
       continue;
     }
 
     if ((current === '.' || current === '#') && /[A-Za-z]/u.test(next ?? '')) {
       const endOffset = scanWhile(text, offset + 1, /[A-Za-z0-9_]/u);
-      tokens.push(token(document, offset, endOffset, 'directive'));
+      yield token(document, offset, endOffset, 'directive');
       offset = endOffset;
       continue;
     }
@@ -231,15 +230,13 @@ function scanLexicalTokens(document: TextDocumentModel): LexicalToken[] {
     if (isIdentifierStart(current)) {
       const endOffset = current === '!' ? multiLabelTokenEnd(text, offset)
         : scanWhile(text, offset + 1, /[A-Za-z0-9_.@!]/u);
-      tokens.push(token(document, offset, endOffset, 'identifier'));
+      yield token(document, offset, endOffset, 'identifier');
       offset = endOffset;
       continue;
     }
 
     offset += 1;
   }
-
-  return tokens;
 }
 
 function token(

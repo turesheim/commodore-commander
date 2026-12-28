@@ -64,6 +64,13 @@ mnemonic, or machine reference symbol to see inline documentation. Mnemonic
 hovers include opcode tables and diagrams when the bundled reference provides
 them.
 
+Hover over a decimal, `$` hexadecimal or `%` binary integer to see all three
+forms. For example, `256 = $0100 = %0000000100000000`. Hexadecimal and binary
+use the fewest whole bytes that fit. An attached unary minus stays explicit
+(`-1 = -$01 = -%00000001`). The tooltip accepts magnitudes up to
+`$FFFFFFFFFFFFFFFF` with at most 20 decimal, 16 hexadecimal or 64 binary
+digits, including leading zeros. It skips fractions and digit separators.
+
 Use Cmd-click on macOS, Ctrl-click on Windows or Linux, or the editor context
 menu's **Go to Definition** action to jump to a project declaration or bundled
 reference entry.
