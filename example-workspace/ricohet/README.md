@@ -46,7 +46,8 @@ After the title image, the automatic paddle plays the three-ball intro for
 each power-up and speed pad with its symbol. The next level plays for
 20 seconds, starting with one ball at the
 normal drop point. The top ten scores appear for eight seconds before the
-intro returns. The sequence wraps after level ten.
+intro returns. The high-score tune plays while the list is visible, then
+the title music resumes. The sequence wraps after level ten.
 
 Press fire on any of these screens to start a game. During the guide, level
 demo or leaderboard, press **1**, **2** or **3** to start on Easy, Normal
@@ -78,17 +79,24 @@ for the rest of the game.
 | Key | Difficulty | Ball speed | Final score |
 | --- | --- | --- | --- |
 | 1 | Easy | 75% | Half, rounded down |
-| 2 | Normal (default) | 100% | Unchanged |
+| 2 | Normal (default) | 85%, 90%, 95%, then 100% from level 4 | Unchanged |
 | 3 | Hard | 125%, capped at seven pixels per axis per frame | Double |
+
+On Easy and Normal, the paddle catches balls up to two pixels beyond each
+edge. You earn an extra life for every level you clear, including level 10.
+All three difficulties award an extra life every 50 points during play.
 
 After the last life, *Gravity* plays once. The playfield then shows the raw
 score, difficulty modifier and a counter that starts at zero. Only the final
-total can set a high score. Extra lives still use the points earned during play.
+total can set a high score. Both the running score and the final result stop
+at **999,999**, even when a bonus or Hard mode would take them higher.
 
 ## High scores
 
 If your adjusted score makes the top ten, enter **1–8 characters** on the
-highlighted row. You can use letters, digits, spaces and periods. A name
+highlighted row. The high-score tune plays for every qualifying rank and
+loops while you type. Confirming your name stops the music and sparkles.
+You can use letters, digits, spaces and periods. A name
 must contain at least one non-space character. Use **DEL** to erase the last
 character and **Return** to confirm. Earlier entries win ties. Zero scores
 do not qualify.

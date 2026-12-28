@@ -2,61 +2,58 @@
 
 #import "libMath.asm"
 
-// Packed BCD, with an extra digit for doubled final scores.
+// Six decimal digits in little-endian packed BCD.
 wHudScore:      .byte 0,0,0
 wHudLives:      .word 0
 wHudBricks:     .word 0
 wHudDebug:     .word 0
 // Award an extra life for each 50 points
-wHudNextExtraLife: .word 50
+wHudNextExtraLife: .byte $50,0,0
 
-.const HUDScoreIncrease = 1
 .const HUDExtraLifeStep = $0050
 
-// Keep the raw four-digit score from rolling over before the tally.
 gameIncreaseScore:
-    lda wHudScore
-    cmp #$99
-    bne !add+
-    lda wHudScore+1
-    cmp #$99
-    beq !done+
-!add:
     sed
-    LIBMATH_ADD16BIT_AVA(wHudScore, HUDScoreIncrease, wHudScore)
+    LIBMATH_ADD16BIT_AVA(wHudScore, 1, wHudScore)
+    lda wHudScore+2
+    adc #0
+    sta wHudScore+2
     cld
+    bcc !done+
+    lda #$99
+    sta wHudScore
+    sta wHudScore+1
+    sta wHudScore+2
 !done:
     rts
 
 gameResetExtraLifeThreshold:
-    sed
-    lda wHudScore
-    clc
-    adc #<HUDExtraLifeStep
+    lda #HUDExtraLifeStep
     sta wHudNextExtraLife
-    lda wHudScore+1
-    adc #>HUDExtraLifeStep
+    lda #0
     sta wHudNextExtraLife+1
-    cld
-rts
+    sta wHudNextExtraLife+2
+    rts
 
 gameCheckExtraLife:
-    cld
-    lda wHudScore+1
-    cmp wHudNextExtraLife+1
-    bcc gceNoLife
-    bne gceGrantLife
-    lda wHudScore
-    cmp wHudNextExtraLife
-    bcc gceNoLife
-gceGrantLife:
+    .for (var i=2; i>=0; i--) {
+        lda wHudScore+i
+        cmp wHudNextExtraLife+i
+        bcc !none+
+        bne !grant+
+    }
+!grant:
     sed
     LIBMATH_ADD16BIT_AVA(wHudNextExtraLife, HUDExtraLifeStep, wHudNextExtraLife)
+    lda wHudNextExtraLife+2
+    adc #0
     cld
+    bcc !store+
+    lda #$ff                    // No reachable threshold beyond 999,950
+!store:
+    sta wHudNextExtraLife+2
     sec
-    rts
-gceNoLife:
-    clc
+!none:
     rts
 
 gameDecreaseLives:

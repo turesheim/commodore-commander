@@ -91,7 +91,7 @@ paddle_impact_x:
 // Symmetric angles for both paddle sizes. Flatten the outermost contacts
 // so grazing an edge and moving the paddle never exceed the speed cap.
 reboundSpeeds:
-    .byte 0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,66,68,70,72,74,76,78,80,80,80,80,80,80,80
+    .byte 0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,66,68,70,72,74,76,78,80,80,80,80,80,80,80,80
 paddle_rebound:
     jsr get_xl
     clc

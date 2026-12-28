@@ -6,6 +6,12 @@ sparkleColour: .byte 0
 scoreSparkleTicks: .byte 0
 livesSparkleTicks: .byte 0
 sparkleX: .byte -8,0,8,16, -6,6,18,30
+// Centre sprite slots 4–7 on digits 2–5 in both six-digit displays.
+.function score_glint_x(column, slot) {
+    .return VIS_SCREEN_LEFT + 8*(column+1+slot) + 4 - 12
+}
+scoreGlintX:
+    .fill 4, <score_glint_x(HUDScoreStart, i)
 sparklePhase: .byte 0,8,4,12
 // Indexed by the remaining ticks modulo 16, counting down.
 sparkleFrame: .byte 6,6,6,5,5,4,4,3,3,2,2,1,1,0,0,0
@@ -44,11 +50,7 @@ publish_hud_sparkles:
     and #1
     bne !life+
 !score:
-    tya
-    asl
-    asl
-    clc
-    adc #<(VIS_SCREEN_LEFT+8*HUDScoreColumn0+4-12)
+    lda scoreGlintX,x
     sta SP0X+8,y
     lda #VIS_SCREEN_TOP+8*HUDRow+8-10-15
     sta glintY
@@ -60,7 +62,7 @@ publish_hud_sparkles:
     tya
     asl
     clc
-    adc #<(VIS_SCREEN_LEFT+8*HUDScoreColumn1+6-12)
+    adc #<(VIS_SCREEN_LEFT+8*HUDLivesStart+14-12)
     sta SP0X+8,y
     lda #VIS_SCREEN_TOP+8*(HUDRow+4)+8-10-15
     sta glintY

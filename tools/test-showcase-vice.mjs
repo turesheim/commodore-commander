@@ -191,6 +191,7 @@ function demoSequence() {
     if (i) {
       commands.push('x');
       read('demoPage');
+      read('sidscore_selected_tune');
       if (sequence[i]) {
         commands.push('m d015 d015');
       } else {
@@ -238,7 +239,9 @@ function demoSequence() {
   assert.deepEqual(registers('d020').map(value => value & 15), levels.map(() => 0));
   assert.deepEqual(registers('d002'), values('StartingXPosition'));
   assert.deepEqual(registers('d003'), values('StartingYPosition'));
-  assert.deepEqual(values('sidscore_selected_tune'), [...sequence.map(() => 1), 2]);
+  assert.deepEqual(values('sidscore_selected_tune'),
+    [1, ...sequence.slice(1).flatMap(level => [level ? 1 : 4, 1]), 2],
+    'Leaderboard plays tune 4, then intro returns to the title tune');
   const screens = log.split('>C:' + address('CurrentLevel'));
   const frames = part => (part.match(/Trace  exec/g) ?? []).length;
   const [intro, guide] = screens[1].split('>C:' + address('demoPage'));
@@ -253,6 +256,32 @@ function demoSequence() {
   assert.deepEqual(values('demoPage'), sequence.slice(1).map(level => level ? 1 : 2));
   assert.equal((log.match(/>C:047f  08 09 07 08\s+20 13 03 0f/gi) ?? []).length, 11);
   console.log('20-second intro, 10-second guide, 20-second level, 8-second leaderboard, wraparound and fire to start passed');
+}
+
+// Rank tenth and leave the keyboard idle past a complete 768-frame tune.
+// Trace the runtime's own loop point, not just the selected tune number.
+function leaderboardMusic() {
+  const commands = ['delete 1', 'break ' + address('irq_1'), 'x', 'delete 1'];
+  const set = (name, bytes) => commands.push('> ' + address(name) + ' ' + bytes);
+  set('mode', '05');
+  set('finalScore', '01 00 00');
+  set('tallyStep', '01 00 00');
+  set('wHudScore', '00 00 00');
+  for (let i = 0; i < 9; i++) commands.push('> ' + address('scores', 11 * i) + ' 02 00 00');
+  commands.push('break ' + address('name_tick'), 'x', 'ignore 1 $320',
+    'trace exec ' + address('v1_start'), 'trace exec ' + address('play__0'), 'x');
+  for (const name of ['entryRank', 'mode', 'sidscore_selected_tune']) {
+    commands.push('m ' + address(name) + ' ' + address(name));
+  }
+  commands.push('quit');
+  const log = monitor(commands, 25000000);
+  const calls = name => log.split('Trace  exec ' + address(name)).length - 1;
+  assert.ok(log.includes('>C:' + address('entryRank') + '  09'), 'Last qualifying rank');
+  assert.ok(log.includes('>C:' + address('mode') + '  07'), 'Still entering a name');
+  assert.ok(log.includes('>C:' + address('sidscore_selected_tune') + '  04'), 'High-score tune selected');
+  assert.equal(calls('play__0'), 801, 'Music continues on every name-entry tick');
+  assert.equal(calls('v1_start'), 1, 'SIDScore looped the tune during name entry');
+  console.log('Tenth-place music continued through a full SIDScore loop');
 }
 
 function gameplay() {
@@ -335,7 +364,10 @@ function gameplay() {
   }
   const transitions = [2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2]; // Include wraparound and the next level.
   for (let i = 0; i < transitions.length; i++) {
+    set('difficulty', i === 0 ? '00' : i === 8 ? '02' : '01');
     run('advance_level');
+    read('wHudLives');
+    if (i === 3) commands.push('m 058c 058e');
     read('CurrentLevel');
     read('BrickCount');
     read('livesSparkleTicks');
@@ -356,12 +388,14 @@ function gameplay() {
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
   }
   assert.deepEqual(values(address('CurrentLevel')), transitions);
-  assert.deepEqual(values(address('livesSparkleTicks')), transitions.map(level => level === 1 ? 32 : 0),
-    'Only the wraparound awards an extra life after loading');
+  assert.deepEqual(values(address('livesSparkleTicks')), transitions.map((_, i) => i === 8 ? 0 : 32),
+    'Easy and Normal award one life, including on wraparound');
+  assert.deepEqual(values(address('wHudLives')), [7, 8, 9, 0x10, 0x11, 0x12, 0x13, 0x14, 0x14, 0x15, 0x16]);
+  assert.deepEqual([0, 1, 2].map(i => values('058c', i)[0]), [...Buffer.from('010')]);
   assert.deepEqual(values(address('BrickCount')), [69, 48, 101, 55, 84, 81, 56, 50, 84, 55, 69]);
   assert.deepEqual(values(address('StartingXPosition')), [116]);
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
-  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 3, 1, 2, 5, 3, 3, 4, 1]);
+  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 4, 1, 2, 5, 3, 3, 4, 1]);
   assert.deepEqual(values(address('wHudHiScore')), [1, 2]);
   assert.deepEqual(values(address('entryRank')), [1, 0]);
   assert.deepEqual(values(address('scores', 3)), [32, 2]);
@@ -557,6 +591,19 @@ function physics() {
     call('measure_paddle_motion', 'check_paddle_collision');
     expect('paddle hit at ' + x + ', motion ' + movement, first, x, contactY, speed, -60);
   }
+  set(address('paddleSpin'), 0);
+  for (const difficulty of [0, 1, 2]) {
+    set(address('difficulty'), difficulty);
+    for (const x of [80, 81, 82, 83, 125, 126, 127, 128]) {
+      history(1, x, 225);
+      ball(1, x, 229, 0, 64, 0, 0, 0);
+      call('check_paddle_collision');
+      const margin = difficulty === 2 ? 0 : 2;
+      const caught = x >= 83 - margin && x <= 125 + margin;
+      expect('paddle margin ' + difficulty + ' at ' + x, address('SpriteMem', 11), caught ? -60 : 64);
+    }
+  }
+  set(address('difficulty'), 1);
   // Move the bat farther than a half-width while the ball crosses its
   // surface. The crossing happens one sixth or halfway through the tick.
   function movingCatch(label, from, to, x, before, speed) {
@@ -801,7 +848,7 @@ function physics() {
   set('d010', 2); // Preserve an unrelated sprite X bit throughout the effect.
   call(...twinkle);
   expect('score sparkle uses high X coordinates', 'd010', 0xf2);
-  expect('gold glints over four score digits', 'd008', 40, 88, 48, 80, 56, 76, 64, 84);
+  expect('gold glints on digits 2–5', 'd008', 32, 88, 40, 80, 48, 76, 56, 84);
   expect('score sparkle colours', 'd02b', 7, 1, 7, 7);
   for (let i = 1; i <= 9; i++) {
     hit(0x80);
@@ -825,7 +872,7 @@ function physics() {
   set(address('wHudScore'), 0x99, 0, 0);
   hit(0x8e); // Reaching 100 on the pickup itself should sparkle both counters.
   call(...twinkle);
-  expect('simultaneous score and lives glints', 'd008', 40, 88, 54, 112, 56, 76, 62, 116);
+  expect('simultaneous score and lives glints', 'd008', 32, 88, 54, 112, 48, 76, 62, 116);
   expect('both awards visible', 'd02b', 7, 1, 7, 13);
   set(address('blastFrame'), 1);
   set(address('blastMask'), 0x10);
@@ -911,6 +958,25 @@ function physics() {
     expect('positive travel ' + level, first, 100 + travel);
   }
   set(address('difficulty'), 1);
+  for (const [level, units] of [[1, 17], [2, 18], [3, 19], [4, 20], [10, 20]]) {
+    set(address('CurrentLevel'), level);
+    set(address('gravityPhase'), 0);
+    for (const sign of [-1, 1]) {
+      history(1, 100, 100);
+      ball(1, 100, 100, sign * 80, 0, 0, 0, 0);
+      call(...Array(4).fill('move_horizontally'));
+      expect('normal travel on level ' + level, first, 100 + sign * units);
+    }
+    call(...Array(10).fill(['prepare_gravity', 'move_vertically']).flat());
+    expect('normal gravity on level ' + level, address('SpriteMem', 11), units);
+  }
+  set(address('CurrentLevel'), 0);
+  set(address('wHudLives'), 1, 1);
+  set(address('BallCount'), 1);
+  call('ball_lost');
+  expect('100 lives remains playable', address('wHudLives'), 0, 1);
+  expect('still playing after life 101', address('mode'), 0);
+  set(address('textTimer'), 0, 0);
   // Simulate the right mouse button on CIA1, including a held press.
   set('dc03', 1);
   set('dc01', 0);
@@ -980,27 +1046,55 @@ function physics() {
     set('dc03', 0);
   }
 
-  for (const [level, raw, total, frames] of [
-    [0, 0x15, 0x07, 8], [1, 0x15, 0x15, 16], [2, 0x15, 0x30, 16],
-    [0, 0x01, 0, 1], [2, 0x9999, 0x19998, 130]
+  // Pack numeric test inputs independently of the game's decimal arithmetic.
+  const bcd = value => value.toString().padStart(6, '0').match(/../g).reverse().map(pair => parseInt(pair, 16));
+  const scoreText = value => Buffer.from(value.toString().padStart(6, '0'));
+  const hud = row => hex(0x400 + 40 * row + 33);
+  set(address('mode'), 0);
+  set(address('doubleHits'), 0);
+  set(address('BrickCount'), 30);
+  for (const threshold of [10000, 100000, 999950]) {
+    set(address('wHudScore'), ...bcd(threshold - 1));
+    set(address('wHudNextExtraLife'), ...bcd(threshold));
+    set(address('wHudLives'), 9, 0);
+    call('brick_updates');
+    expect('carry to ' + threshold, address('wHudScore'), ...bcd(threshold));
+    expect('six digit HUD ' + threshold, hud(5), ...scoreText(threshold));
+    expect('award at ' + threshold, address('wHudLives'), 0x10, 0);
+    call('brick_updates');
+    expect('no repeated award at ' + threshold, address('wHudLives'), 0x10, 0);
+  }
+  set(address('wHudScore'), ...bcd(999998));
+  set(address('doubleHits'), 1);
+  call('brick_updates', 'brick_updates');
+  expect('double points saturate', address('wHudScore'), ...bcd(999999));
+  expect('no life threshold wrap', address('wHudLives'), 0x10, 0);
+  for (const [level, raw] of [
+    [0, 15], [1, 15], [2, 15], [0, 1], [2, 9999], [1, 10000], [0, 123457],
+    [0, 999999], [1, 999999], [2, 499999], [2, 500000], [2, 999999]
   ]) {
-    const label = 'difficulty ' + level + ' score ' + raw.toString(16);
+    const total = Math.min(999999, Math.floor(raw * [0.5, 1, 2][level]));
+    const label = 'difficulty ' + level + ' score ' + raw;
     set(address('difficulty'), level);
-    set(address('wHudScore'), raw, raw >> 8, 0);
-    set(address('wHudHiScore'), 0x10, 0, 0);
+    set(address('wHudScore'), ...bcd(raw));
+    set(address('wHudHiScore'), ...bcd(10));
     set('0400', 0xf0);
     set('0441', 0xf1);
     call('begin_tally');
     expect(label + ' border', '0400', 0xf0);
     expect(label + ' sidebar', '0441', 0xf1);
-    expect(label + ' starts at zero', hex(0x400 + 40 * 15 + 16), 48, 48, 48, 48);
-    for (let i = 0; i < frames; i += 60) call(...Array(Math.min(60, frames - i)).fill('count_points'));
-    expect(label, address('wHudScore'), total, total >> 8, total >> 16);
-    const record = Math.max(total, 0x10);
-    expect(label + ' record', address('wHudHiScore'), record, record >> 8, record >> 16);
+    expect(label + ' raw', hex(0x400 + 40 * 9 + 14), ...scoreText(raw));
+    expect(label + ' starts at zero', hex(0x400 + 40 * 15 + 14), ...scoreText(0));
+    const step = Math.floor(total / 100) + 1;
+    const frames = Math.max(1, Math.ceil(total / step));
+    for (let i = 1; i < frames; i += 60) call(...Array(Math.min(60, frames - i)).fill('count_points'));
+    expect(label + ' before final step', address('wHudScore'), ...bcd((frames - 1) * step));
+    call('count_points');
+    expect(label, address('wHudScore'), ...bcd(total));
+    expect(label + ' record', address('wHudHiScore'), ...bcd(Math.max(total, 10)));
+    expect(label + ' best HUD', hud(7), ...scoreText(Math.max(total, 10)));
     expect(label + ' finished', address('mode'), 6);
-    const digits = total.toString(16).padStart(4, '0');
-    expect(label + ' displayed', hex(0x400 + 40 * 15 + 20 - digits.length), ...Buffer.from(digits));
+    expect(label + ' displayed', hex(0x400 + 40 * 15 + 14), ...scoreText(total));
   }
   set(address('difficulty'), 1);
   set(address('mode'), 0);
@@ -1020,6 +1114,20 @@ function physics() {
   expect('score and name move to tenth', address('scores', 99), 0x20, 0, 0, 9);
   const nameCell = hex(0x400 + 40 * 10 + 7);
   expect('inline name prompt', nameCell, ...Array(8).fill(45));
+  expect('wait for the next raster tick', 'd015', 0);
+  expect('board uses playfield coordinates', 'd010', 0);
+  // Check the entire rising sweep, including the restart after two cycles.
+  const sweep = [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6];
+  for (let frame = 0; frame <= 16; frame++) {
+    call('name_tick');
+    const phases = [0, 8, 12, 4].map(offset => (frame + offset) % 16);
+    expect('fourth place digits 2–5, tick ' + frame, 'd008',
+      ...phases.flatMap((phase, i) => [152 + i * 8, 129 - phase]));
+    expect('full sparkle sweep, tick ' + frame, '07fc', ...phases.map(phase => 41 + sweep[phase]));
+    expect('gold with white peak, tick ' + frame, 'd02b', ...phases.map(phase => sweep[phase] === 3 ? 1 : 7));
+  }
+  call(...Array(16).fill('name_tick'));
+  expect('sparkle animation repeats', '07fc', 41, 44, 46, 42);
   const tick = address('name_tick');
   function typeKey(column, bit) {
     commands.push('watch store dc00', '> c000 20 ' + tick.slice(2) + ' ' + tick.slice(0, 2) + ' 4c 00 c1',
@@ -1031,6 +1139,7 @@ function physics() {
   typeKey(7, 4); // Space
   typeKey(0, 1);
   expect('reject a blank name', address('mode'), 7);
+  expect('invalid return keeps sparkles', 'd015', 0xf0);
   typeKey(0, 0);
   typeKey(1, 2); // A
   typeKey(1, 2);
@@ -1046,12 +1155,14 @@ function physics() {
   expect('eight letters inline', nameCell, 1, 2, 3, 4, 5, 6, 7, 8);
   typeKey(0, 1);
   expect('confirmed', address('mode'), 8);
+  expect('valid return stops sparkles', 'd015', 0);
   expect('stored name', address('scores', 36), 1, 2, 3, 4, 5, 6, 7, 8);
-  set(address('wHudScore'), 0x98, 0x99, 1);
+  set(address('wHudScore'), ...bcd(999998));
   call('rank_score', 'draw_board');
-  expect('five digit leader', hex(0x400 + 40 * 7 + 17), ...Buffer.from('19998'));
+  expect('six digit leader', hex(0x400 + 40 * 7 + 16), ...scoreText(999998));
   expect('name follows score on redraw', hex(0x400 + 40 * 11 + 7), 1, 2, 3, 4, 5, 6, 7, 8);
-  call('begin_name');
+  call('begin_name', 'name_tick');
+  expect('first place digits 2–5', 'd008', 152, 105, 160, 97, 168, 93, 176, 101);
   const digits = [[4, 3], [7, 0], [7, 3], [1, 0], [1, 3], [2, 0], [2, 3], [3, 0], [3, 3], [4, 0]];
   const firstName = hex(0x400 + 40 * 7 + 7);
   for (const [digit, key] of digits.entries()) {
@@ -1068,7 +1179,7 @@ function physics() {
   typeKey(0, 1);
   expect('eight-character name after confirmation', firstName, 3, ...Buffer.from('6413511'));
   expect('stored alphanumeric name', address('scores', 3), 3, ...Buffer.from('6413511'));
-  set(address('wHudScore'), 0x99, 0x99, 1);
+  set(address('wHudScore'), ...bcd(999999));
   call('rank_score', 'begin_name');
   typeKey(1, 2); // A
   typeKey(5, 4); // Period
@@ -1148,6 +1259,48 @@ function physics() {
   console.log(checks.length + ' physics checks passed');
 }
 
+// Compare the real IRQ paths, including the first visible frame after the
+// board redraw. Calling name_tick directly cannot detect a late sprite write.
+function scoreSparkles() {
+  const commands = ['delete 1', 'break ' + address('irq_1'), 'x', 'trace store 07fc'];
+  const set = (name, bytes) => commands.push('> ' + address(name) + ' ' + bytes);
+  function sample() {
+    commands.push('x', 'm d008 d010', 'm d015 d015', 'm 07fc 07ff', 'm d02b d02e');
+  }
+  set('mode', '00');
+  set('scoreSparkleTicks', '20');
+  set('textTimer', '50 00'); // Freeze the balls while the HUD animates.
+  for (let i = 0; i < 32; i++) sample();
+  set('mode', '06');
+  set('entryRank', '00');
+  set('scores', '56 34 12');
+  set('textTimer', '01 00');
+  commands.push('x', 'm d928 d92d'); // First-place digit colours, row 7, column 16.
+  for (let i = 0; i < 32; i++) sample();
+  commands.push('quit');
+  const log = monitor(commands, 6000000);
+  const rows = addr => Array.from(log.matchAll(new RegExp('>C:' + addr + '  (.*)', 'gi')),
+    m => m[1].split(/ {3,}/)[0].trim().split(/\s+/).map(byte => parseInt(byte, 16)));
+  const lines = Array.from(log.matchAll(/Trace store 07fc\)\s+(\d+)/gi), m => Number(m[1]));
+  assert.equal(lines.length, 64);
+  assert.ok(Math.max(...lines) < 73, 'Late sparkle pointer on raster line ' + Math.max(...lines));
+  assert.deepEqual(rows('d928')[0].map(byte => byte & 15), Array(6).fill(1));
+  for (const addr of ['07fc', 'd02b']) {
+    const data = rows(addr);
+    assert.equal(data.length, 64);
+    assert.deepEqual(data.slice(32), data.slice(0, 32), 'Sprite mismatch at ' + addr);
+  }
+  const positions = rows('d008');
+  const masks = rows('d015');
+  for (let i = 0; i < 32; i++) {
+    assert.equal(masks[i + 32][0], 0xf0);
+    // HUD X uses the high bit. First place is two rows lower, with a
+    // one-pixel adjustment to put the white flash near the top of the digit.
+    assert.deepEqual(positions[i + 32], [...positions[i].slice(0, 8).map((v, j) => v + (j % 2 ? 17 : 120)), 0]);
+  }
+  console.log('HUD and leaderboard sparkle frames, colours, motion and raster deadlines passed');
+}
+
 // Force simultaneous diagonal hits on three separate bricks. Stop at the
 // start of each IRQ so monitor setup consumes no emulated frame time.
 function busyFrames() {
@@ -1203,10 +1356,12 @@ function busyFrames() {
 }
 
 physics();
+scoreSparkles();
 busyFrames();
 intro();
 diskMusic();
 diskTurnaround();
 guideFire();
 demoSequence();
+leaderboardMusic();
 gameplay();

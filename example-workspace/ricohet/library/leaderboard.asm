@@ -5,6 +5,7 @@
 .const Places = 10
 .const FirstRow = 7
 .const NameColumn = 7
+.const BoardScoreColumn = 16
 
 // The HUD reads the first score directly. Keep the table in program RAM
 // across disk loads and title screens. Scores are little-endian packed BCD.
@@ -118,11 +119,8 @@ draw_board:
     ora scores+1,x
     ora scores+2,x
     beq !empty+
-    ldy #17
-    lda scores+2,x
-    ora #$30
-    sta (MEMCP_SRCVECT),y
-    .for (var digit = 1; digit >= 0; digit--) {
+    ldy #BoardScoreColumn-1
+    .for (var digit = 2; digit >= 0; digit--) {
         iny
         lda scores+digit,x
         lsr
@@ -164,7 +162,60 @@ begin_name:
     jsr draw_board
     result_line(19, 5, namePrompt, 15, 1)
     result_line(21, 4, returnPrompt, 17, 3)
-    jmp draw_name
+    jsr draw_name
+    // Match the HUD's white digits so the gold glints stay visible.
+    // Confirmation redraws the full highlighted row in gold.
+    ldx entryRank
+    jsr board_row
+    ldy #BoardScoreColumn+5
+    lda #1
+!digit:
+    sta (MEMCP_DSTVECT),y
+    dey
+    cpy #BoardScoreColumn
+    bcs !digit-
+    // The board owns the screen until a valid name is confirmed.
+    lda #0
+    sta MSIGX
+    sta SPENA
+    lda #SparkleDuration
+    sta namePhase
+    lda #7
+    sta glintColour
+    lda entryRank
+    asl
+    asl
+    asl
+    clc
+    // The white frames at phases 7 and 8 peak on digit rows 1 and 2.
+    adc #VIS_SCREEN_TOP+FirstRow*8+1-10-7
+    sta glintY
+    .for (var i=0; i<4; i++) {
+        lda #score_glint_x(BoardScoreColumn, i)
+        sta SP0X+8+2*i
+    }
+    // Drawing the board can finish below the score's raster line.
+    // Start on the next name_tick so the first frame is visible.
+    rts
+
+// Repeat the gameplay sweep until the player confirms a valid name.
+namePhase: .byte 0
+name_sparkles:
+    ldx #3
+!star:
+    txa
+    asl
+    tay
+    lda namePhase
+    jsr draw_glint
+    dex
+    bpl !star-
+    dec namePhase
+    bne !done+
+    lda #SparkleDuration
+    sta namePhase
+!done:
+    jmp enable_sparkles
 
 // Scan CIA1 directly because the raster IRQ replaces the KERNAL keyboard
 // scan. Ignore port 1 switches held low independently of the keyboard.
@@ -222,6 +273,7 @@ read_name_key:
     rts
 
 name_tick:
+    jsr name_sparkles
     jsr read_name_key
     cmp lastKey
     beq !done+
@@ -262,6 +314,9 @@ name_tick:
     dey
     cmp #32
     beq !skipSpaces-
+    lda #0
+    sta SPENA
+    sta $d418                   // Stop the high-score loop on confirmation
     lda #MODE_CONFIRMED
     sta mode
     set_text_timer(TEXT_TIMER)
