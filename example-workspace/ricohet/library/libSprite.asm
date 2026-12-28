@@ -398,8 +398,9 @@ move_vertically:
 reset_sprite_data:
     php
     sei
-    lda #0
-    sta trailBall
+    jsr reset_trails
+    lda #3
+    sta demoReturns
     ldx #0
 @lp:
     lda BackupMem,x
@@ -1242,29 +1243,32 @@ demo_bounce:
     swap_velocity(xv)
     rts
 
-/*
-    Determine whether or not the fire button should be virtually pressed in
-    order for the paddle to launch the ball.
-*/
+// The three-ball intro powers every third moving return. Decide per
+// contact so a second ball on this frame never inherits simulated fire.
+demoReturns: .byte 3
 demo_input_should_fire:
-    // We only care about this in demo mode
     lda mode
     cmp #MODE_INTRO
-    bne demo_input_should_fire_end
-
-    // We only care about the balls
-    lda SpriteIndex
-    beq demo_input_should_fire_end
-
-    clc
-    jsr get_flags               // Se if the resting on paddle bit is set
-    and #%00000010
-    beq demo_input_should_fire_end
-    lda #$01
+    bne !done+
+    jsr get_flags
+    and #2
+    bne !fire+
+    lda #0
     sta bFireButtonPressed
-
-    demo_input_should_fire_end:
-rts
+    lda CurrentLevel
+    bne !done+
+    lda SpriteMem+yv,x
+    cmp #VelocityLoss+1
+    bcc !done+
+    dec demoReturns
+    bne !done+
+    lda #3
+    sta demoReturns
+!fire:
+    lda #1
+    sta bFireButtonPressed
+!done:
+    rts
 
 bounce_off_paddle:
     jsr demo_input_should_fire

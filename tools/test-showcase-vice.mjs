@@ -95,7 +95,10 @@ function diskTurnaround() {
 function intro() {
   // Keep this continuous timing benchmark on a single screen. Test real dwell times separately.
   const log = monitor(['delete 1', '> ' + address('demoFramesLeft') + ' ff ff',
-    'trace exec ' + address('music_tick'), 'trace store d002 d007', 'x'], 50000000);
+    'trace exec ' + address('music_tick'), 'trace store d002 d007', 'trace store d015', 'x'], 50000000);
+  const masks = Array.from(log.matchAll(/Trace store d015.*\r?\n.*?A:(\w+)/gi), m => parseInt(m[1], 16));
+  assert.ok(masks.includes(0xff), 'Expected a full flame trail during the three-ball intro');
+  assert.ok(masks.every(mask => (mask & 15) === 15), 'Trail hid an intro ball or paddle');
   const ticks = Array.from(log.matchAll(/Trace  exec .*\r?\n\.C:.*JSR.*? (\d+)\s*$/gm), m => Number(m[1]));
   const writes = Array.from(log.matchAll(/Trace store d00(\d).*\r?\n.*?A:(\w+).*? (\d+)\s*$/gm),
     m => ({ reg: Number(m[1]), value: parseInt(m[2], 16), cycle: Number(m[3]) }));
@@ -387,6 +390,34 @@ function physics() {
     checks.push({ label, addr, expected: bytes.map(n => n & 255) });
   }
   const first = address('SpriteMem', 8);
+  // Reproduce three intro contacts, then overlap their trails to check
+  // that the four shared sprites follow independent paths.
+  set(address('mode'), 1);
+  set(address('CurrentLevel'), 0);
+  set(address('BallCount'), 3);
+  set(address('demoReturns'), 3);
+  ball(0, 100);
+  for (const i of [1, 2, 3, 1]) {
+    set(address('SpriteIndex'), i);
+    history(i, 104, 224);
+    ball(i, 104, 228, 0, 64, 0, 0, 0);
+    call('check_paddle_collision');
+    expect('demo return strength for ball ' + i, address('SpriteMem', i * 8 + 3), i === 3 ? -76 : -60);
+  }
+  expect('only third contact ignites', address('trailCount'), 0, 0, 1);
+  for (const i of [1, 2]) {
+    set(address('SpriteIndex'), i);
+    call('start_trail');
+  }
+  for (let tick = 0; tick < 3; tick++) {
+    for (let i = 1; i <= 3; i++) ball(i, 40 * i + tick * (i - 2), 220 - tick * 5);
+    call('publish_blasts', 'publish_trail');
+  }
+  expect('one flame per ball before extra embers', 'd008', 39, 215, 80, 215, 121, 215, 40, 220);
+  expect('three flames and one flare', '07fc', 157, 157, 157, 158);
+  call('trail_ball_lost');
+  expect('intro loss only clears its own trail', address('trailCount'), 4, 0, 4);
+  call('reset_trails', 'publish_blasts');
   set(address('mode'), 0);
   set(address('SpriteIndex'), 1);
   set(address('BallCount'), 2);
@@ -495,7 +526,7 @@ function physics() {
   set(address('bFireButtonPressed'), 1);
   call('check_paddle_collision');
   expect('resting ball relaunch', first, 104, contactY, -16, -108);
-  expect('normal returns and serves leave no trail', address('trailBall'), 0);
+  expect('normal returns and serves leave no trail', address('trailCount'), 0, 0, 0);
   set(address('bFireButtonPressed'), 0);
   history(1, 104, 228);
   ball(1, 104, 232, 0, 64);
@@ -591,10 +622,10 @@ function physics() {
   ball(1, 121, 162);
   call(...trail);
   expect('trail ends one third up the field', 'd015', 7);
-  expect('trail disarmed', address('trailBall'), 0);
+  expect('trail disarmed', address('trailCount'), 0, 0, 0);
   ball(1, 121, 190, 0, 32);
   call('start_trail', ...trail);
-  expect('downward rebound stops trail', address('trailBall'), 0);
+  expect('downward rebound stops trail', address('trailCount'), 0, 0, 0);
   ball(2, 110, 120, 16, -32, 0, 0, 4, 6);
   set(address('fracX', 16), 12, 7);
   call('ball_lost');
