@@ -1,5 +1,6 @@
 import {
   FrontendApplicationContribution,
+  UndoRedoHandler,
   WebSocketConnectionProvider,
   WidgetFactory
 } from '@theia/core/lib/browser';
@@ -104,7 +105,7 @@ import {
 } from './commodore-character-set-widget';
 import { BITMAP_EDITOR, BitmapContribution, BitmapWidget } from './commodore-bitmap';
 import {
-  CommodoreScreenContribution
+  CommodoreScreenContribution, ScreenUndoRedoHandler
 } from './commodore-screen-contribution';
 import {
   COMMODORE_SCREEN_WIDGET_FACTORY_ID,
@@ -379,6 +380,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
       }
     }))
     .inSingletonScope();
+  bind(UndoRedoHandler).to(ScreenUndoRedoHandler).inSingletonScope();
   bind(CommodoreScreenContribution).toSelf().inSingletonScope();
   bind(CommandContribution).toService(CommodoreScreenContribution);
   bind(MenuContribution).toService(CommodoreScreenContribution);

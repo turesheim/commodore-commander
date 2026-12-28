@@ -66,6 +66,50 @@ and 1-100 rows for tooling and non-standard layouts.
 
 The editor renders cells in row-major order.
 
+## Drawing tools
+
+Pick a glyph in **Characters** and a colour from the 16 swatches. The preview
+shows how they look together. Right-click or Alt-click a screen cell to sample
+its character and colour. **Colors** controls the global screen colours,
+**Glyph** edits the character set and **VICE** contains memory transfers.
+
+Choose **Char + color**, **Char only** or **Color only** to control which
+parts of a cell the drawing tools change. Fill and Replace also use this
+setting to decide which cells match the one you click. For example, choose
+**Color only** and **Replace**, then click a red cell to recolour every red
+cell without changing any character codes.
+
+| Tool | Action |
+| --- | --- |
+| Pencil | Drag to paint a continuous stroke. |
+| Text | Click to position the cursor without painting, then type. |
+| Eraser | Drag to replace characters with spaces, keeping each cell’s colour. |
+| Line | Drag between two endpoints. |
+| Rectangle / Filled rectangle | Drag between opposite corners to draw an outline or a solid block. |
+| Flood fill | Fill connected matching cells. Diagonal neighbours do not connect. |
+| Replace | Change all matches on the screen, even if separated. |
+
+Release to commit the preview as one edit, or press **Escape** to cancel.
+Grid and zoom affect the view only.
+
+## Editing a rectangle
+
+Choose **Select area** and drag across the cells, or hold **Shift** while
+dragging to start a new selection. The outline includes both corner cells.
+
+- To recolour the selection, pick a palette colour and click **Colorize**.
+  This preserves every character code.
+- To move it, drag inside the outline. The preview snaps to cells and stays
+  within the grid. Releasing replaces the destination cells, including any
+  spaces in the selection. Vacated cells become spaces.
+- Press **Escape** during a drag to cancel it. Press **Escape** again or
+  choose **End selection** to resume painting.
+
+**Undo** and **Redo** work independently in each open screen. Each move or
+colour change is one edit. Use **Cmd+Z** and **Cmd+Shift+Z** on macOS, or
+**Ctrl+Z** and **Ctrl+Y** on Windows and Linux. Saving keeps the history
+until the editor closes.
+
 ## Character Sets
 
 `characterSet.glyphs` embeds a full 256-character, screen-code ordered character

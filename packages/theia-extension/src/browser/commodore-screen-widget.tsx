@@ -1,5 +1,10 @@
+import { drawCells, type DrawingTool, type PaintMode, type ScreenBrush } from '../common/screen-drawing';
 import { relativeAssetPath } from './asset-move';
 import * as React from 'react';
+import {
+  areaBetween, colorizeArea, containsCell, dragArea, moveArea, ScreenHistory,
+  type CellPosition, type ScreenArea, type ScreenEditState
+} from '../common/screen-editing';
 
 import {
   codicon, open, OpenerService,
@@ -83,6 +88,17 @@ interface ViceMemoryBank {
   readonly name: string;
 }
 
+const drawingTools = [
+  ['pencil', 'edit', 'Pencil', 'Drag to paint a continuous stroke'],
+  ['text', 'text-size', 'Text', 'Click to place the cursor and type screen characters'],
+  ['eraser', 'eraser', 'Eraser', 'Drag to erase characters, keeping cell colors'],
+  ['line', 'dash', 'Line', 'Drag between two endpoints'],
+  ['outline', 'chrome-maximize', 'Rectangle', 'Drag to outline a rectangle'],
+  ['rectangle', 'primitive-square', 'Filled rectangle', 'Drag to fill a rectangle'],
+  ['fill', 'paintcan', 'Flood fill', 'Fill connected matching cells'],
+  ['replace', 'replace-all', 'Replace', 'Replace matching cells across the screen']
+] as const;
+
 type ScreenColorRole = keyof CommodoreScreenColors;
 type ColorSelectorId = ScreenColorRole | 'paint';
 type ScreenViceTransferScope =
@@ -129,6 +145,14 @@ export class CommodoreScreenWidget extends ReactWidget {
   private fontGeneration = 0;
   protected resourceUri: URI | undefined;
   protected document = createDefaultScreenDocument();
+  private readonly history = new ScreenHistory();
+  private selection?: ScreenArea;
+  private selecting = false;
+  private tool: DrawingTool | 'text' = 'pencil';
+  private paintMode: PaintMode = 'both';
+  private zoom = 2;
+  private grid = false;
+  private inspectorTab: 'Characters' | 'Colors' | 'Glyph' | 'VICE' = 'Characters';
   protected selectedCharacter = 32;
   protected selectedColor = this.document.colors.foreground;
   protected glyphPaintValue = 1;
@@ -230,6 +254,7 @@ export class CommodoreScreenWidget extends ReactWidget {
       this.syncTargetInputsFromDocument();
       this.watchFont();
       await this.refreshFont();
+      this.history.reset(this.document);
       this.loaded = true;
       this.setDirty(false);
       this.update();
@@ -245,15 +270,23 @@ export class CommodoreScreenWidget extends ReactWidget {
       return;
     }
 
+    const written = this.document;
     await this.writeDocument(this.resourceUri);
-    this.setDirty(false);
+    this.history.markSaved(written);
+    this.setDirty(this.history.dirty);
     this.messageService.info(`Saved ${this.resourceUri.path.base}.`);
   }
 
   async saveAs(options: SaveAsOptions): Promise<void> {
-    const font = this.fontUri();
-    if (font) this.document.characterSet.source = relativeAssetPath(options.target.parent, font);
+    const parent = this.resourceUri?.parent;
+    if (parent) {
+      const rewrite = (path: string) => relativeAssetPath(options.target.parent, parent.resolve(path).normalizePath());
+      this.history.rewriteFonts(rewrite);
+      const source = this.document.characterSet.source;
+      if (source) this.document.characterSet.source = rewrite(source);
+    }
     this.resourceUri = options.target;
+    this.watchFont();
     this.title.label = options.target.path.base;
     this.title.caption = options.target.toString();
     await this.save();
@@ -264,18 +297,65 @@ export class CommodoreScreenWidget extends ReactWidget {
     await this.fileService.write(uri, serializeScreenDocument(this.document));
   }
 
-  protected markChanged(document: CommodoreScreenDocument): void {
+  private editState(): ScreenEditState {
+    return { document: this.document, column: this.cursorColumn, row: this.cursorRow, selection: this.selection };
+  }
+
+  restoreEdit(direction: 'undo' | 'redo'): void {
+    const state = this.history.restore(this.editState(), direction);
+    if (!state) return;
+    this.selecting = !!state.selection;
+    this.cursorColumn = state.column;
+    this.cursorRow = state.row;
+    this.selection = state.selection;
+    this.openColorSelector = undefined;
+    this.syncTargetInputs(state.document.target);
+    if (this.document.colorMode !== state.document.colorMode) {
+      this.glyphPaintValue = state.document.colorMode === 'multicolor' ? 3 : 1;
+    }
+    this.applyDocument(state.document);
+  }
+
+  protected markChanged(document: CommodoreScreenDocument, selection?: ScreenArea): void {
+    const next = normalizeScreenDocument(document);
+    const changed = this.history.record(this.editState(), next);
+    this.selection = selection;
+    this.selecting = !!selection;
+    if (selection) {
+      this.cursorColumn = selection.column;
+      this.cursorRow = selection.row;
+    }
+    if (changed) this.applyDocument(next);
+    else this.update();
+  }
+
+  private applyDocument(document: CommodoreScreenDocument): void {
     const previousSource = this.document.characterSet.source;
-    this.document = this.withFilenameDerivedName(normalizeScreenDocument(document));
-    if (previousSource !== this.document.characterSet.source) this.watchFont();
-    this.cursorColumn = Math.min(
-      this.cursorColumn,
-      this.document.geometry.columns - 1
-    );
+    this.document = this.withFilenameDerivedName(document);
+    if (previousSource !== this.document.characterSet.source) {
+      this.watchFont();
+      void this.refreshFont();
+    }
+    this.cursorColumn = Math.min(this.cursorColumn, this.document.geometry.columns - 1);
     this.cursorRow = Math.min(this.cursorRow, this.document.geometry.rows - 1);
-    this.setDirty(true);
+    this.setDirty(this.history.dirty);
     this.contentChangedEmitter.fire();
     this.update();
+  }
+
+  private selectArea(area?: ScreenArea): void {
+    this.selection = area;
+    this.selecting = !!area;
+    if (area) {
+      this.cursorColumn = area.column;
+      this.cursorRow = area.row;
+    }
+    this.update();
+  }
+
+  private moveSelection(target: ScreenArea): void {
+    if (!this.selection) return;
+    this.markChanged(moveArea(this.document, this.selection, target), target);
   }
 
   protected withFilenameDerivedName(
@@ -507,6 +587,7 @@ export class CommodoreScreenWidget extends ReactWidget {
   }
 
   async updateFontReference(rewrite: (path: string) => string | undefined): Promise<void> {
+    this.history.rewriteFonts(rewrite);
     const source = this.document.characterSet.source;
     const next = source && rewrite(source);
     if (!next || next === source) return;
@@ -955,11 +1036,22 @@ export class CommodoreScreenWidget extends ReactWidget {
             {this.renderScreenPanel()}
           </section>
           <section style={toolsSectionStyle}>
-            {this.renderInspector()}
-            {this.renderTargetPanel()}
-            {this.renderVicePanel()}
-            {this.renderBitmapEditor()}
-            {this.renderCharacterTable()}
+            {this.renderBrushPanel()}
+            <div style={toolRowStyle} role="group" aria-label="Screen inspector">
+              {(['Characters', 'Colors', 'Glyph', 'VICE'] as const).map(tab => (
+                <button key={tab} style={toolStyle(this.inspectorTab === tab)}
+                  aria-pressed={this.inspectorTab === tab}
+                  onClick={() => { this.inspectorTab = tab; this.openColorSelector = undefined; this.update(); }}>
+                  {tab}
+                </button>
+              ))}
+            </div>
+            <div key={this.inspectorTab} style={{ overflow: 'auto', display: 'grid', gap: 10, alignContent: 'start' }}>
+              {this.inspectorTab === 'Characters' && this.renderCharacterTable()}
+              {this.inspectorTab === 'Colors' && this.renderInspector()}
+              {this.inspectorTab === 'Glyph' && this.renderBitmapEditor()}
+              {this.inspectorTab === 'VICE' && <>{this.renderTargetPanel()}{this.renderVicePanel()}</>}
+            </div>
           </section>
         </div>
       </div>
@@ -1042,27 +1134,138 @@ export class CommodoreScreenWidget extends ReactWidget {
     );
   }
 
+  private get brush(): ScreenBrush | undefined {
+    if (this.tool === 'text') return undefined;
+    return { tool: this.tool, mode: this.paintMode, character: this.selectedCharacter, color: this.selectedColor };
+  }
+
+  private commitDrawing(document: CommodoreScreenDocument, cell: CellPosition): void {
+    this.cursorColumn = cell.column;
+    this.cursorRow = cell.row;
+    this.markChanged(this.tool === 'eraser' || this.paintMode === 'character' || document === this.document
+      ? document : this.withSelectedColor(document));
+  }
+
+  private renderBrushPanel(): React.ReactNode {
+    return (
+      <div style={{ display: 'grid', gap: 8 }}>
+        <div style={{ ...toolRowStyle, alignItems: 'center' }}>
+          {this.renderGlyphPreview(this.selectedCharacter, 3, this.selectedColor)}
+          <strong>${hexByte(this.selectedCharacter)}</strong>
+          <span style={smallDetailStyle}>{this.selectedCharacter}</span>
+          <span style={smallDetailStyle}>Right-click to sample</span>
+          <span style={{ marginLeft: 'auto' }}>{C64_COLOR_PALETTE[this.selectedColor].name}</span>
+          {this.renderPaintColorButton()}
+        </div>
+        <div role="group" aria-label="C64 paint colors"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(16, 1fr)', gap: 2, padding: 2 }}>
+          {C64_COLOR_PALETTE.map(color => (
+            <button key={color.index} title={color.index + ' ' + color.name}
+              aria-label={'Paint ' + color.name} aria-pressed={this.selectedColor === color.index}
+              onClick={() => this.setSelectedColor(color.index)}
+              style={{
+                background: color.hex, border: '1px solid var(--theia-editorGroup-border)', height: 24, padding: 0,
+                color: color.text, fontSize: 11, cursor: 'pointer',
+                boxShadow: this.selectedColor === color.index ? glyphSelectedShadow : undefined
+              }}>
+              {this.selectedColor === color.index ? '✓' : color.index.toString(16).toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   protected renderScreenPanel(): React.ReactNode {
+    const tool = drawingTools.find(([id]) => id === this.tool)!;
     return (
       <div style={screenPanelStyle}>
         <div style={screenStatusStyle}>
-          <span>{this.document.geometry.columns} x {this.document.geometry.rows}</span>
+          <span>{this.document.geometry.columns} × {this.document.geometry.rows}</span>
           <span>row {this.cursorRow + 1}, col {this.cursorColumn + 1}</span>
-          <span>char ${hexByte(this.selectedCharacter)}</span>
-          <span>color {this.selectedColor}</span>
+          <span>{this.selecting ? 'Select area' : tool[2]}</span>
+          {!this.selecting && <span>{tool[3]}</span>}
+          {this.selection && <span>{this.selection.width} × {this.selection.height} · Drag inside to move</span>}
         </div>
-        <ScreenCanvas
-          cursorColumn={this.cursorColumn}
-          cursorRow={this.cursorRow}
-          document={this.document}
-          onClearCell={(column, row) => this.clearCell(column, row)}
-          onMoveCursor={(deltaColumn, deltaRow) =>
-            this.moveCursor(deltaColumn, deltaRow)
-          }
-          onPaintCell={(column, row) => this.paintCell(column, row)}
-          onPickCell={(column, row) => this.pickCell(column, row)}
-          onTypeCharacter={(character) => this.typeCharacter(character)}
-        />
+        <div style={{ ...toolRowStyle, alignItems: 'center' }}>
+          <button style={iconButtonStyle} title='Undo' aria-label='Undo'
+            disabled={!this.history.canUndo} onClick={() => this.restoreEdit('undo')}>
+            <span className={codicon('reply')} />
+          </button>
+          <button style={iconButtonStyle} title='Redo' aria-label='Redo'
+            disabled={!this.history.canRedo} onClick={() => this.restoreEdit('redo')}>
+            <span className={codicon('redo')} />
+          </button>
+          <div role="group" aria-label="Drawing tools" style={{ display: 'flex', gap: 2 }}>
+            {drawingTools.map(([id, icon, label, hint]) => {
+              const active = !this.selecting && this.tool === id;
+              return (
+                <button key={id} aria-label={label} title={label + ' — ' + hint} aria-pressed={active}
+                  style={toolStyle(active, true)} onClick={() => { this.tool = id; this.selectArea(); }}>
+                  <span className={codicon(icon)} style={id === 'line' ? { transform: 'rotate(-45deg)' } : undefined} />
+                </button>
+              );
+            })}
+          </div>
+          <select aria-label="Paint mode" title="What to match and paint" style={selectStyle}
+            disabled={this.selecting || this.tool === 'eraser' || this.tool === 'text'}
+            value={this.paintMode}
+            onChange={event => { this.paintMode = event.currentTarget.value as PaintMode; this.update(); }}>
+            <option value="both">Char + color</option>
+            <option value="character">Char only</option>
+            <option value="color">Color only</option>
+          </select>
+          <button style={toolStyle(this.selecting)} aria-pressed={this.selecting}
+            title='Select a rectangle or Shift-drag on the screen. Press Escape to return to painting.'
+            onClick={() => {
+              if (this.selecting) this.selectArea();
+              else { this.selecting = true; this.update(); }
+            }}>
+            <span className={codicon('selection')} /> {this.selecting ? 'End selection' : 'Select area'}
+          </button>
+          {this.selecting && <button style={commandButtonStyle} disabled={!this.selection}
+            title='Apply the current character color to the selection'
+            onClick={() => {
+              if (this.selection) this.markChanged(colorizeArea(this.document, this.selection, this.selectedColor), this.selection);
+            }}>
+            <span style={{ background: paletteColor(this.selectedColor), width: 12, height: 12 }} /> Colorize
+          </button>}
+          <button style={toolStyle(this.grid, true)} title="Toggle cell grid" aria-label="Cell grid"
+            aria-pressed={this.grid} onClick={() => { this.grid = !this.grid; this.update(); }}>
+            <span className={codicon('table')} />
+          </button>
+          <select aria-label="Zoom" title="Canvas zoom" value={this.zoom} style={selectStyle}
+            onChange={event => { this.zoom = Number(event.currentTarget.value); this.update(); }}>
+            {[1, 2, 3, 4, 6, 8].map(scale => <option key={scale} value={scale}>{scale * 100}%</option>)}
+          </select>
+        </div>
+        <div style={{ overflow: 'auto', maxWidth: '100%' }}>
+          <ScreenCanvas
+            brush={this.brush}
+            onPlaceCursor={cell => {
+              this.cursorColumn = cell.column;
+              this.cursorRow = cell.row;
+              this.update();
+            }}
+            onDraw={(document, cell) => this.commitDrawing(document, cell)}
+            grid={this.grid}
+            zoom={this.zoom}
+            selecting={this.selecting}
+            selection={this.selection}
+            onSelect={area => this.selectArea(area)}
+            onMoveSelection={target => this.moveSelection(target)}
+            cursorColumn={this.cursorColumn}
+            cursorRow={this.cursorRow}
+            document={this.document}
+            onClearCell={(column, row) => this.clearCell(column, row)}
+            onMoveCursor={(deltaColumn, deltaRow) =>
+              this.moveCursor(deltaColumn, deltaRow)
+            }
+            onPaintCell={(column, row) => this.paintCell(column, row)}
+            onPickCell={(column, row) => this.pickCell(column, row)}
+            onTypeCharacter={(character) => this.typeCharacter(character)}
+          />
+        </div>
       </div>
     );
   }
@@ -1071,12 +1274,6 @@ export class CommodoreScreenWidget extends ReactWidget {
     const cell = getScreenCell(this.document, this.cursorColumn, this.cursorRow);
     return (
       <div style={inspectorStyle}>
-        <div style={selectedIndexStyle}>
-          ${hexByte(this.selectedCharacter)}
-          <span style={selectedIndexDetailStyle}>
-            {this.selectedCharacter}
-          </span>
-        </div>
         <div style={smallDetailStyle}>
           Cell ${hexByte(cell?.character ?? 32)} / color {cell?.color ?? 0}
         </div>
@@ -1097,10 +1294,6 @@ export class CommodoreScreenWidget extends ReactWidget {
           </button>
         </div>
         <div style={colorToolsStyle}>
-          <div style={colorChoiceStyle}>
-            <span style={paintChoiceTextStyle}>char color</span>
-            {this.renderPaintColorButton()}
-          </div>
           {GLOBAL_COLOR_CHOICES.map((choice) => (
             <div key={choice.role} style={colorChoiceStyle}>
               <span style={paintChoiceTextStyle}>
@@ -1307,7 +1500,7 @@ export class CommodoreScreenWidget extends ReactWidget {
   protected renderCharacterTable(): React.ReactNode {
     return (
       <div style={characterTableOuterStyle}>
-        <div style={sectionTitleStyle}>Character table</div>
+        <div style={sectionTitleStyle}>Character table · select a screen code</div>
         <div
           style={{
             ...characterTableStyle,
@@ -1581,6 +1774,15 @@ export class CommodoreScreenWidget extends ReactWidget {
 }
 
 interface ScreenCanvasProps {
+  readonly brush?: ScreenBrush;
+  readonly onPlaceCursor: (cell: CellPosition) => void;
+  readonly zoom: number;
+  readonly grid: boolean;
+  readonly onDraw: (document: CommodoreScreenDocument, cell: CellPosition) => void;
+  readonly selecting: boolean;
+  readonly selection?: ScreenArea;
+  readonly onSelect: (area?: ScreenArea) => void;
+  readonly onMoveSelection: (target: ScreenArea) => void;
   readonly document: CommodoreScreenDocument;
   readonly cursorColumn: number;
   readonly cursorRow: number;
@@ -1591,27 +1793,66 @@ interface ScreenCanvasProps {
   readonly onTypeCharacter: (character: number) => void;
 }
 
+interface CanvasGesture {
+  pointer: number;
+  start: CellPosition;
+  end: CellPosition;
+  document: CommodoreScreenDocument;
+  source?: ScreenArea;
+  drawing?: CommodoreScreenDocument;
+  brush?: ScreenBrush;
+}
+
+function extendGesture(drag: CanvasGesture, end: CellPosition): CanvasGesture {
+  const { brush } = drag;
+  if (end.column === drag.end.column && end.row === drag.end.row) return drag;
+  if (!brush || !drag.drawing) return { ...drag, end };
+  if (brush.tool === 'fill' || brush.tool === 'replace') return drag;
+  const freehand = brush.tool === 'pencil' || brush.tool === 'eraser';
+  const drawing = freehand
+    ? drawCells(drag.drawing, brush, drag.end, end)
+    : drawCells(drag.document, brush, drag.start, end);
+  return { ...drag, end, drawing };
+}
+
+function gestureArea(drag: CanvasGesture): ScreenArea {
+  return drag.source
+    ? dragArea(drag.document, drag.source, drag.start, drag.end)
+    : areaBetween(drag.start, drag.end);
+}
+
 function ScreenCanvas(props: ScreenCanvasProps): React.ReactElement {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const [gesture, setGesture] = React.useState<CanvasGesture>();
+  const drag = gesture?.document === props.document ? gesture : undefined;
   const width = screenCanvasWidth(props.document);
   const height = screenCanvasHeight(props.document);
 
   React.useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) {
-      return;
-    }
-    drawScreenCanvas(
-      canvas,
-      props.document,
-      props.cursorColumn,
-      props.cursorRow
-    );
-  }, [
-    props.document,
-    props.cursorColumn,
-    props.cursorRow
-  ]);
+    if (!canvasRef.current) return;
+    const selection = drag && !drag.drawing ? gestureArea(drag) : props.selection;
+    const preview = drag?.source && selection ? moveArea(props.document, drag.source, selection)
+      : drag?.drawing ?? props.document;
+    drawScreenCanvas(canvasRef.current, preview, drag?.end.column ?? props.cursorColumn,
+      drag?.end.row ?? props.cursorRow, selection, props.grid);
+  }, [props.document, props.cursorColumn, props.cursorRow, props.selection, props.grid, drag]);
+
+  React.useEffect(() => {
+    if (!drag && !props.selecting) return;
+    const editor = canvasRef.current?.closest('.cc-screen-editor');
+    // Theia handles Escape at document capture time, before canvas keydown.
+    // Reserve it only while this editor has a selection or drag to cancel.
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !(event.target instanceof HTMLElement) ||
+          !editor?.contains(event.target) || event.target.matches('input, textarea, select')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (drag) setGesture(undefined);
+      else props.onSelect();
+    };
+    window.addEventListener('keydown', cancel, true);
+    return () => window.removeEventListener('keydown', cancel, true);
+  }, [drag, props.selecting, props.onSelect]);
 
   return (
     <canvas
@@ -1621,19 +1862,51 @@ function ScreenCanvas(props: ScreenCanvasProps): React.ReactElement {
       tabIndex={0}
       role='application'
       aria-label='Commodore screen editor canvas'
+      title='Click to paint, right-click to sample, Shift-drag to select, drag a selection to move'
       onPointerDown={(event) => {
-        event.currentTarget.focus();
+        event.currentTarget.focus({ preventScroll: true });
         const cell = cellFromPointerEvent(event, props.document);
-        if (!cell) {
-          return;
-        }
+        if (!cell || drag) return;
         event.preventDefault();
         if (event.button === 2 || event.altKey) {
           props.onPickCell(cell.column, cell.row);
-        } else {
-          props.onPaintCell(cell.column, cell.row);
+        } else if (event.button === 0) {
+          const selecting = props.selecting || event.shiftKey;
+          const brush = selecting ? undefined : props.brush;
+          if (!selecting && !brush) {
+            props.onPlaceCursor(cell);
+            return;
+          }
+          const source = !event.shiftKey && props.selection && containsCell(props.selection, cell)
+            ? props.selection : undefined;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setGesture({
+            pointer: event.pointerId, document: props.document, start: cell, end: cell, source,
+            brush, drawing: brush && drawCells(props.document, brush, cell, cell)
+          });
         }
       }}
+      onPointerMove={event => {
+        if (!drag || event.pointerId !== drag.pointer) return;
+        // Scroll the canvas, not the whole editor, when dragging past its viewport.
+        const viewport = event.currentTarget.parentElement!;
+        const bounds = viewport.getBoundingClientRect();
+        viewport.scrollTop += event.clientY - Math.max(bounds.top, Math.min(bounds.bottom, event.clientY));
+        viewport.scrollLeft += event.clientX - Math.max(bounds.left, Math.min(bounds.right, event.clientX));
+        const end = cellFromPointerEvent(event, props.document, true)!;
+        setGesture(active => active && extendGesture(active, end));
+      }}
+      onPointerUp={event => {
+        if (!drag || event.pointerId !== drag.pointer) return;
+        const end = cellFromPointerEvent(event, props.document, true)!;
+        const result = extendGesture(drag, end);
+        setGesture(undefined);
+        if (result.drawing) props.onDraw(result.drawing, result.end);
+        else if (result.source) props.onMoveSelection(gestureArea(result));
+        else props.onSelect(gestureArea(result));
+      }}
+      onLostPointerCapture={() => setGesture(undefined)}
+      onPointerCancel={() => setGesture(undefined)}
       onContextMenu={(event) => {
         const cell = cellFromPointerEvent(event, props.document);
         if (cell) {
@@ -1649,8 +1922,10 @@ function ScreenCanvas(props: ScreenCanvasProps): React.ReactElement {
       }}
       style={{
         ...screenCanvasStyle,
+        touchAction: 'none',
+        cursor: drag?.source ? 'grabbing' : !props.brush && !props.selecting ? 'text' : 'crosshair',
         aspectRatio: `${width} / ${height}`,
-        width: `${width * 2}px`
+        width: `${width * props.zoom}px`
       }}
     />
   );
@@ -1660,6 +1935,8 @@ function handleScreenCanvasKey(
   event: React.KeyboardEvent<HTMLCanvasElement>,
   props: ScreenCanvasProps
 ): boolean {
+  // Let Theia route accelerator keys to the active editor.
+  if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return false;
   switch (event.key) {
     case 'ArrowLeft':
       props.onMoveCursor(-1, 0);
@@ -1733,7 +2010,9 @@ function drawScreenCanvas(
   canvas: HTMLCanvasElement,
   document: CommodoreScreenDocument,
   cursorColumn: number,
-  cursorRow: number
+  cursorRow: number,
+  selection: ScreenArea | undefined,
+  grid: boolean
 ): void {
   const context = canvas.getContext('2d');
   if (!context) {
@@ -1763,7 +2042,34 @@ function drawScreenCanvas(
     );
   });
 
-  drawCursor(context, document, cursorColumn, cursorRow);
+  if (grid) {
+    context.save();
+    context.fillStyle = 'rgba(128,128,128,0.4)';
+    const w = document.geometry.columns * CHARACTER_WIDTH;
+    const h = document.geometry.rows * CHARACTER_HEIGHT;
+    for (let x = 0; x <= w; x += CHARACTER_WIDTH) {
+      context.fillRect(SCREEN_BORDER_X + x, SCREEN_BORDER_Y, 1, h);
+    }
+    for (let y = 0; y <= h; y += CHARACTER_HEIGHT) {
+      context.fillRect(SCREEN_BORDER_X, SCREEN_BORDER_Y + y, w, 1);
+    }
+    context.restore();
+  }
+  if (selection) {
+    const x = SCREEN_BORDER_X + selection.column * CHARACTER_WIDTH;
+    const y = SCREEN_BORDER_Y + selection.row * CHARACTER_HEIGHT;
+    const width = selection.width * CHARACTER_WIDTH;
+    const height = selection.height * CHARACTER_HEIGHT;
+    context.save();
+    context.strokeStyle = '#000';
+    context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+    context.setLineDash([3, 2]);
+    context.strokeStyle = '#fff';
+    context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+    context.restore();
+  } else {
+    drawCursor(context, document, cursorColumn, cursorRow);
+  }
 }
 
 function drawScreenGlyph(
@@ -1823,19 +2129,21 @@ function drawCursor(
 
 function cellFromPointerEvent(
   event: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>,
-  document: CommodoreScreenDocument
-): { column: number; row: number } | undefined {
+  document: CommodoreScreenDocument,
+  clamp = false
+): CellPosition | undefined {
   const canvas = event.currentTarget;
   const rect = canvas.getBoundingClientRect();
-  const x = (event.clientX - rect.left) * (canvas.width / rect.width);
-  const y = (event.clientY - rect.top) * (canvas.height / rect.height);
+  const x = (event.clientX - rect.left - canvas.clientLeft) * (canvas.width / canvas.clientWidth);
+  const y = (event.clientY - rect.top - canvas.clientTop) * (canvas.height / canvas.clientHeight);
   const screenX = x - SCREEN_BORDER_X;
   const screenY = y - SCREEN_BORDER_Y;
-  if (screenX < 0 || screenY < 0) {
-    return undefined;
-  }
   const column = Math.floor(screenX / CHARACTER_WIDTH);
   const row = Math.floor(screenY / CHARACTER_HEIGHT);
+  if (clamp) return {
+    column: Math.max(0, Math.min(document.geometry.columns - 1, column)),
+    row: Math.max(0, Math.min(document.geometry.rows - 1, row))
+  };
   if (
     column < 0 ||
     column >= document.geometry.columns ||
@@ -2100,7 +2408,7 @@ const toolsSectionStyle: React.CSSProperties = {
   alignContent: 'start',
   display: 'grid',
   gap: '12px',
-  gridTemplateRows: 'max-content max-content max-content max-content minmax(0, 1fr)',
+  gridTemplateRows: 'max-content max-content minmax(0, 1fr)',
   minHeight: 0,
   overflow: 'auto'
 };
@@ -2109,7 +2417,9 @@ const screenPanelStyle: React.CSSProperties = {
   display: 'grid',
   gap: '8px',
   justifyItems: 'start',
-  minWidth: 'max-content'
+  gridTemplateRows: 'auto auto minmax(0, 1fr)',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  height: '100%'
 };
 
 const screenStatusStyle: React.CSSProperties = {
@@ -2120,13 +2430,21 @@ const screenStatusStyle: React.CSSProperties = {
   gap: '12px'
 };
 
+function toolStyle(active: boolean, icon = false): React.CSSProperties {
+  const base = icon ? iconButtonStyle : commandButtonStyle;
+  return active ? {
+    ...base,
+    background: 'var(--theia-button-background)',
+    color: 'var(--theia-button-foreground)',
+    borderColor: 'var(--theia-focusBorder)'
+  } : base;
+}
+
 const screenCanvasStyle: React.CSSProperties = {
   border: '1px solid var(--theia-editorGroup-border)',
   boxSizing: 'border-box',
-  cursor: 'crosshair',
   height: 'auto',
   imageRendering: 'pixelated',
-  maxWidth: '100%',
   outline: 'none'
 };
 
@@ -2144,19 +2462,6 @@ const panelStyle: React.CSSProperties = {
   display: 'grid',
   gap: '10px',
   padding: '10px'
-};
-
-const selectedIndexStyle: React.CSSProperties = {
-  alignItems: 'baseline',
-  display: 'flex',
-  fontSize: '24px',
-  gap: '8px',
-  lineHeight: 1
-};
-
-const selectedIndexDetailStyle: React.CSSProperties = {
-  color: 'var(--theia-descriptionForeground)',
-  fontSize: '12px'
 };
 
 const smallDetailStyle: React.CSSProperties = {
