@@ -557,6 +557,41 @@ function physics() {
     call('measure_paddle_motion', 'check_paddle_collision');
     expect('paddle hit at ' + x + ', motion ' + movement, first, x, contactY, speed, -60);
   }
+  // Move the bat farther than a half-width while the ball crosses its
+  // surface. The crossing happens one sixth or halfway through the tick.
+  function movingCatch(label, from, to, x, before, speed) {
+    ball(0, to);
+    set(address('previousPaddleX'), from);
+    history(1, x, contactY - before);
+    ball(1, x, contactY - before + 6, 0, 96, 0, 0, 0);
+    call('measure_paddle_motion', 'check_paddle_collision');
+    expect(label, first, x, contactY, speed, -92);
+  }
+  movingCatch('fast rightward mouse catch', 100, 130, 109, 1, 16);
+  movingCatch('fast leftward mouse catch', 130, 100, 129, 1, -16);
+  movingCatch('full rightward dial sweep', 26, 198, 116, 3, 16);
+  movingCatch('full leftward dial sweep', 198, 26, 116, 3, -16);
+  ball(0, 198);
+  set(address('previousPaddleX'), 100);
+  history(1, 144, 226);
+  ball(1, 144, 232, 0, 96, 0, 0, 0);
+  call('measure_paddle_motion', 'check_paddle_collision');
+  expect('sweeping through the lane after impact is too late', first, 144, 232, 0, 96);
+  // The ball moves six pixels right while the paddle moves 90 left.
+  // Halfway through the tick their centres coincide at X=157.
+  ball(0, 96);
+  set(address('previousPaddleX'), 186);
+  history(1, 142, 224);
+  ball(1, 142, 224, 96, 94, 0, 0, 0);
+  call('measure_paddle_motion', 'move_vertically', 'move_horizontally', 'check_paddle_collision');
+  expect('diagonal catch uses both positions at impact', first, 145, contactY, -16, -92);
+  history(1, 145, 224);
+  ball(1, 145, 230, 0, 96, 0, 1, 4);
+  call('check_paddle_collision');
+  expect('magnetic catch follows moving paddle', first, 100, contactY, 0, 0, 0, 0, 7);
+  ball(0, 100);
+  set(address('previousPaddleX'), 130);
+  call('measure_paddle_motion');
   history(1, 104, 225);
   ball(1, 104, contactY, 0, 4, 0, 0, 0);
   call('check_paddle_collision');
@@ -704,6 +739,7 @@ function physics() {
   call('paddle_enable_wide_silent');
   set(address('paddleSpin'), 0);
   edgeShot('fast shot leaving wide paddle', 138, 112, 140, 80);
+  movingCatch('wide paddle catches at its outer edge', 180, 100, 178, 3, 64);
   history(1, 112, 224);
   ball(1, 112, 228, 0, 112, 0, 0, 0);
   set(address('bFireButtonPressed'), 1);

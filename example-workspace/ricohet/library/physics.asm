@@ -97,7 +97,7 @@ paddle_rebound:
     clc
     adc #BallCenterOffset
     sec
-    sbc SpriteMem
+    sbc contactPaddleX
     sec
     sbc paddleCenterCurrent
     bpl positive_hit

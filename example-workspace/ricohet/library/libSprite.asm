@@ -1032,7 +1032,87 @@ spawn_extra_ball_restore:
     tax
 rts
 
+// Rebound angles must use the same paddle position as the hit test.
+contactPaddleX: .byte 0
+paddleSumLo: .byte 0
+paddleSumHi: .byte 0
+
+// Carry set when the ball at temp2 overlaps the paddle at A.
+paddle_overlap:
+    sta contactPaddleX
+    lda temp2
+    clc
+    adc #BallOffset
+    sta temp1
+    adc #BallWidth
+    cmp contactPaddleX
+    bcc !miss+
+    beq !miss+
+    lda contactPaddleX
+    clc
+    adc paddleWidthCurrent
+    cmp temp1
+    bne !done+
+!miss:
+    clc
+!done:
+    rts
+
+// If the paddle has already moved past the ball, sample both at the
+// instant the ball crossed the surface. Weight the two paddle positions
+// by the vertical distances on either side of contact. At most seven
+// additions and eight division steps, even for a full dial sweep.
+moving_paddle_contact:
+    lda paddleSpin               // Zero for a stationary paddle and demos
+    beq !miss+
+    lda SpriteMem+yl,x
+    cmp #TopOfPaddle
+    beq !miss+                   // Already tested the end of the tick
+    sta temp1
+    sec
+    sbc prevY,x
+    sta temp                     // Total vertical travel, 1..7 pixels
+    lda #0
+    sta paddleSumHi
+    ldy prevY,x
+!sum:
+    cpy #TopOfPaddle
+    bcs !previous+
+    clc
+    adc SpriteMem
+    jmp !carry+
+!previous:
+    clc
+    adc previousPaddleX
+!carry:
+    bcc !next+
+    inc paddleSumHi
+!next:
+    iny
+    cpy temp1
+    bne !sum-
+    sta paddleSumLo
+    lda paddleSumHi
+    ldy #8
+!divide:
+    asl paddleSumLo
+    rol
+    cmp temp
+    bcc !skip+
+    sbc temp
+    inc paddleSumLo
+!skip:
+    dey
+    bne !divide-
+    lda paddleSumLo
+    jmp paddle_overlap
+!miss:
+    clc
+    rts
+
 check_paddle_collision:
+    lda SpriteMem
+    sta contactPaddleX
     jsr get_flags
     and #$fe
     sta SpriteMem+f,x
@@ -1050,19 +1130,12 @@ check_paddle_collision:
     bmi no_paddle_contact
     jsr paddle_impact_x
     sta temp2
-    clc
-    adc #BallOffset
-    sta temp1
-    adc #BallWidth
-    cmp SpriteMem
-    bcc no_paddle_contact
-    beq no_paddle_contact
     lda SpriteMem
-    clc
-    adc paddleWidthCurrent
-    cmp temp1
+    jsr paddle_overlap
+    bcs !caught+
+    jsr moving_paddle_contact
     bcc no_paddle_contact
-    beq no_paddle_contact
+!caught:
     lda temp2
     sta SpriteMem+xl,x
 mark_paddle_contact:
