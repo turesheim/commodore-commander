@@ -417,6 +417,26 @@ function physics() {
   expect('three flames and one flare', '07fc', 157, 157, 157, 158);
   call('trail_ball_lost');
   expect('intro loss only clears its own trail', address('trailCount'), 4, 0, 4);
+  // A level preview has one ball. Its automatic serve does not count.
+  set(address('CurrentLevel'), 1);
+  set(address('SpriteIndex'), 1);
+  call('reset_level_ball');
+  ball(0, 100);
+  ball(1, 104, 227, 0, 0, 0, 0, 2);
+  call('check_paddle_collision');
+  expect('demo serve leaves countdown intact', address('demoReturns'), 3);
+  expect('demo serve has no flame', address('trailCount'), 0);
+  for (const speed of [-60, -60, -76]) {
+    history(1, 104, 224);
+    ball(1, 104, 228, 0, 64, 0, 0, 0);
+    call('check_paddle_collision');
+    expect('level demo return strength', address('SpriteMem', 11), speed);
+  }
+  call('publish_blasts', 'publish_trail', 'move_vertically', 'publish_blasts', 'publish_trail');
+  expect('level demo lights the first flame beside the ball and paddle', 'd015', 0x13);
+  expect('level demo trail begins at contact', 'd008', 104, 227);
+  set(address('CurrentLevel'), 0);
+  set('d015', 15);
   call('reset_trails', 'publish_blasts');
   set(address('mode'), 0);
   set(address('SpriteIndex'), 1);

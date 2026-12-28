@@ -1243,7 +1243,7 @@ demo_bounce:
     swap_velocity(xv)
     rts
 
-// The three-ball intro powers every third moving return. Decide per
+// The intro and level demos power every third moving return. Decide per
 // contact so a second ball on this frame never inherits simulated fire.
 demoReturns: .byte 3
 demo_input_should_fire:
@@ -1255,8 +1255,6 @@ demo_input_should_fire:
     bne !fire+
     lda #0
     sta bFireButtonPressed
-    lda CurrentLevel
-    bne !done+
     lda SpriteMem+yv,x
     cmp #VelocityLoss+1
     bcc !done+
