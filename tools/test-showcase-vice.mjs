@@ -70,6 +70,27 @@ function diskMusic() {
   assert.ok(longest < 1.5 * 312 * 63, 'Music interval exceeded 1.5 PAL frames during disk loading');
 }
 
+// Simulate a drive that never takes CLK low at TALK turnaround. Only
+// replace the sampler in VICE, leaving the actual 1541 and LOAD path active.
+function diskTurnaround() {
+  const sample = address('sample_talk');
+  for (const recover of [true, false]) {
+    const commands = [
+      'delete 1', 'break ' + address('talk_timeout'), 'break ' + address('level_error'),
+      'break ' + address('demo_screen_ready'),
+      '> ' + sample + ' a9 80 ea', // LDA #$80 / NOP instead of JSR $eea9
+      '> ' + address('demoFramesLeft') + ' 01 00', 'x',
+      ...(recover ? ['> ' + sample + ' 20 a9 ee'] : ['x']),
+      'x', 'quit'
+    ];
+    const log = monitor(commands, 22000000, undefined, true);
+    const stops = Array.from(log.matchAll(/Stop on +exec ([a-f0-9]+)/gi), m => m[1].toLowerCase());
+    const expected = recover ? ['talk_timeout', 'demo_screen_ready'] : ['talk_timeout', 'talk_timeout', 'level_error'];
+    assert.deepEqual(stops, ['demo_input', ...expected].map(name => address(name)));
+  }
+  console.log('1541 TALK timeout, automatic retry and persistent failure prompt passed');
+}
+
 function intro() {
   // Keep this continuous timing benchmark on a single screen. Test real dwell times separately.
   const log = monitor(['delete 1', '> ' + address('demoFramesLeft') + ' ff ff',
@@ -177,7 +198,7 @@ function demoSequence() {
   const values = name => registers(address(name));
   assert.deepEqual(values('CurrentLevel'), [...sequence, 1]);
   assert.deepEqual(values('BallCount'), [...sequence.map(level => level ? 1 : 3), 1]);
-  assert.deepEqual(registers('d015'), sequence.map(level => level ? 0xc3 : 0xcf));
+  assert.deepEqual(registers('d015'), sequence.map(level => level ? 0x03 : 0x0f));
   const levels = sequence.filter(Boolean);
   assert.deepEqual(values('diskBusy'), levels.map(() => 0));
   assert.ok(values('diskPulse').every(ticks => ticks > 0), 'Expected the loading pulse during disk reads');
@@ -308,7 +329,7 @@ function gameplay() {
   assert.deepEqual(values(address('sfx_claim'), 3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 11, 11, 0, 8, 6]);
   const counts = [3, 1, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 0, 3, 1, 1, 1, 1, 0, 3];
   assert.deepEqual(values(address('BallCount')), counts);
-  assert.deepEqual(values('d015'), counts.map(n => n ? 0xc0 | (2 << n) - 1 : 0xc0));
+  assert.deepEqual(values('d015'), counts.map(n => n ? (2 << n) - 1 : 0));
   console.log('Level transitions, ball counts, sprite masks, music cues and sound effects passed');
 }
 
@@ -725,7 +746,7 @@ function busyFrames() {
     '> ' + address('textTimer') + ' 01 00', 'x',
     'm ' + address('sidscore_selected_tune') + ' ' + address('sidscore_selected_tune'),
     '> ' + address('difficulty') + ' 02', // Hard with three balls and all five pickups
-    'fill 0400 07e7 20', '> 04f2 82 83 86 87 8a 8b 8c 8d 8e 8f', '> d015 cf', '> ' + address('BallCount') + ' 03',
+    'fill 0400 07e7 20', '> 04f2 82 83 86 87 8a 8b 8c 8d 8e 8f', '> d015 0f', '> ' + address('BallCount') + ' 03',
     'trace exec ' + begin, 'trace exec ' + end,
     'trace exec ' + address('sfx_play_brick_score'), 'trace store d002 d007'
   ];
@@ -763,5 +784,6 @@ physics();
 busyFrames();
 intro();
 diskMusic();
+diskTurnaround();
 demoSequence();
 gameplay();

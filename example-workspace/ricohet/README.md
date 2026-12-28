@@ -94,8 +94,11 @@ The border pulses while the drive loads a level. The intro stays in RAM at
 
 To keep music playing during 1541 seeks, the game copies the compatible
 C64 KERNAL into the 8 KiB of RAM under ROM at `$E000–$FFFF` during startup.
-Only disk loads use this copy. Two serial bus waits allow the raster interrupt
-to play music while individual bit transfers keep their original timing.
+Only disk loads use this copy. During serial waits the raster interrupt can
+play music. When sending commands, the loader checks whether the drive is
+ready before allowing a music tick. If the drive fails to take the clock line
+low when switching to TALK, the loader releases the bus and retries once.
+A second timeout shows the drive 8 retry prompt.
 Unrecognised ROMs and virtual drives that need ROM traps use the standard
 loader, so music may pause on those configurations.
 
@@ -141,11 +144,13 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
-| [logo-swoosh.sprite](graphics/logo-swoosh.sprite) and [logo-ball.sprite](graphics/logo-ball.sprite) | First frame | Two layers of the logo |
 | [ball.sprite](graphics/ball.sprite) | All frames | Twelve multicolour animation frames |
 
-The game doubles the paddle width in hardware and overlays the two logo
-layers. Edit the first frame of each static sprite. The sprite layout
+The Itema logo uses a 9 × 3 character block in the sidebar on every screen.
+Its orange dot occupies a cell of its own. Edit the logo in the character set
+at `$E8–$EF`, `$F2–$F5`, `$40–$44` and `$50–$54`.
+
+The game doubles the paddle width in hardware. The sprite layout
 and frame selection live in [library/sprites.asm](library/sprites.asm).
 
 All ten levels use the same workflow. Choose [Breakout](graphics/breakout.screen),

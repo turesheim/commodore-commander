@@ -40,6 +40,9 @@ load_disk_level:
     lda #0
     sta SPENA
     jsr begin_loading
+start_attempts:
+    lda #1
+    sta retriesLeft
 retry_level:
     lda #1
     sta diskBusy
@@ -54,8 +57,15 @@ retry_level:
     ldx #8
     ldy #0
     jsr $ffba                   // SETLFS: device 8, use address in X/Y
+    lda #0
+    sta talkPolls
+    lda #64
+    sta talkPolls+1
     lda $01
     pha
+    tsx
+    stx loadStack
+    lda $01
     and loadBankMask
     sta $01
     lda #0
@@ -104,7 +114,7 @@ level_error:
 !:
     jsr retry_button
     beq !-
-    jmp retry_level
+    jmp start_attempts
 
 retry_button:
     lda CIAPRB
@@ -235,7 +245,7 @@ abort_byte:
 
 // The stock KERNAL masks IRQs even while waiting seconds for the drive.
 // Shadow it once in the RAM beneath ROM. Only LOAD banks in this copy.
-// Only redirect the two known serial wait loops on compatible ROMs.
+// Only patch known serial wait loops on compatible ROMs.
 loadBankMask: .byte $ff
 prepare_disk_music:
     lda $ed24
@@ -248,6 +258,9 @@ prepare_disk_music:
 !check:
     lda $ed5a,x
     cmp dataWait,x
+    bne !skip+
+    lda $edd6,x
+    cmp talkWait,x
     bne !skip+
     lda $ee1b,x
     cmp clockWait,x
@@ -268,11 +281,17 @@ prepare_disk_music:
     inc ZeroPage_PtrHi
     bne !copy-
 
-    lda #<sample_bus
+    lda #<sample_data
     sta $ed5b
+    lda #>sample_data
+    sta $ed5c
+    lda #<sample_talk
+    sta $edd7
+    lda #>sample_talk
+    sta $edd8
+    lda #<sample_bus
     sta $ee1c
     lda #>sample_bus
-    sta $ed5c
     sta $ee1d
     lda #$fd                    // Clear HIRAM, leave I/O visible
     sta loadBankMask
@@ -280,9 +299,17 @@ prepare_disk_music:
     rts
 
 dataWait:  .byte $20,$a9,$ee,$90,$fb  // JSR $eea9 / BCC back
+talkWait:  .byte $20,$a9,$ee,$30,$fb  // JSR $eea9 / BMI back
 clockWait: .byte $20,$a9,$ee,$10,$fb  // JSR $eea9 / BPL back
 
-// Allow a pending raster IRQ before sampling DATA or CLK. The 6510
+// During command transmission, service music only while DATA is still
+// low. Once the listener is ready, proceed directly to the bit transfer.
+sample_data:
+    jsr $eea9
+    bcc sample_bus
+    rts
+
+// Allow a pending raster IRQ before resampling the bus. The 6510
 // executes one instruction after CLI before accepting an interrupt.
 // Keep the actual bit transfers and EOI timing under SEI.
 sample_bus:
@@ -290,3 +317,41 @@ sample_bus:
     nop
     sei
     jmp $eea9
+
+// During TALK turnaround the stock KERNAL waits forever at $edd6 if the
+// drive never takes CLK low. Bound this wait to 16384 samples per LOAD.
+// The ROM caller tests N, so return its original sample on success.
+talkPolls: .word 0
+loadStack: .byte 0
+retriesLeft: .byte 0
+sample_talk:
+    jsr $eea9
+    bpl !return+
+    dec talkPolls
+    bne !waiting+
+    dec talkPolls+1
+    beq talk_timeout
+!waiting:
+    lda #$80
+!return:
+    rts
+
+talk_timeout:
+    // IRQs are masked here. Discard the interrupted LOAD's stack frames,
+    // restore the caller's bank and release ATN, CLK and DATA on CIA2.
+    ldx loadStack
+    txs
+    pla
+    sta $01
+    lda CI2PRA
+    and #$c7
+    sta CI2PRA
+    lda #0
+    sta $94                     // Discard any pending serial output byte
+    cli
+    lda retriesLeft
+    beq !failed+
+    dec retriesLeft
+    jmp retry_level
+!failed:
+    jmp level_error
