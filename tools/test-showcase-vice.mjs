@@ -570,12 +570,65 @@ function physics() {
   ball(1, 104, 232, 0, 64);
   call('check_paddle_collision');
   expect('cannot catch a missed ball from below', first, 104, 232, 0, 64);
-  for (const [paddle, x, speed] of [[26, 210, -32], [198, 20, 32]]) {
+  for (const [paddle, x, speed] of [[26, 210, -48], [198, 20, 48]]) {
     ball(0, paddle);
     ball(1, x, 100, 0, 0, 0, 0, 4);
     call('apply_paddle_magnetism');
     expect('magnet pulls across playfield', first, x, 100, speed, 0);
   }
+  ball(0, 100);
+  ball(1, 160, 160, 0, 64, 0, 1, 4);
+  call('apply_paddle_magnetism');
+  expect('pull strengthens while falling', first, 160, 160, -80, 64);
+  ball(1, 101, 170, 0, 80);
+  call('apply_paddle_magnetism');
+  expect('ease into the centre', first, 101, 170, 24, 80);
+  commands.push('fill 0400 07e7 20');
+  set(address('BrickCount'), 20);
+  set('054a', 0x8a, 0x8b);
+  history(1, 86, 110);
+  ball(1, 90, 111, 64, 16, 0, 0, 0);
+  call('check_brick_collision');
+  expect('pickup starts pull without reflecting', first, 90, 111, 0, 0, 0, 1, 4);
+  call('apply_paddle_magnetism', 'move_vertically');
+  expect('magnet adds to gravity', first, 90, 111, 48, 3);
+  for (const code of [0x80, 0x84, 0xe0, 0xf0]) {
+    set('054a', code, code + 1);
+    history(1, 86, 110);
+    ball(1, 90, 111, 64, 16);
+    call('check_brick_collision');
+    expect('magnet ignores tile ' + code, first, 90, 111, 64, 16, 0, 1, 4);
+    expect('tile stays intact ' + code, '054a', code, code + 1);
+  }
+  expect('only the magnet was collected', address('BrickCount'), 19);
+  ball(2, 100, 111, -32, 0, 0, 0, 0);
+  call('check_ball_collisions', 'resolve_demo_move');
+  expect('no deflection by another ball', first, 90, 111, 64, 16);
+  history(1, 107, 224);
+  ball(1, 106, 230, -16, 96);
+  call('check_paddle_collision');
+  expect('magnetic catch centres without bouncing', first, 104, contactY, 0, 0, 0, 0, 7);
+  ball(0, 130);
+  call('apply_paddle_magnetism', 'follow_paddle', 'check_paddle_collision');
+  expect('held until fire', first, 134, contactY, 0, 0, 0, 0, 7);
+  set(address('bFireButtonPressed'), 1);
+  call('check_paddle_collision');
+  expect('release clears magnet', address('SpriteMem', 14), 0);
+  history(1, 86, 110);
+  ball(1, 90, 111, 64, 16);
+  call('check_brick_collision');
+  expect('solid brick reflects after release', first, 86, 111, -64, 16);
+  set(address('bFireButtonPressed'), 0);
+  history(1, 30, 225);
+  ball(1, 34, 230, 64, 96, 0, 1, 4);
+  call('check_paddle_collision', 'apply_paddle_magnetism');
+  expect('missed catch continues below paddle', first, 34, 230, 96, 96);
+  ball(1, 34, 242, 64, 96);
+  call('move_vertically');
+  expect('loss leaves surviving ball unaffected', first, 100, 111, -32, 0, 0, 0, 0);
+  set(address('BallCount'), 2);
+  set(address('SpriteIndex'), 1);
+  call('reset_blasts');
   // The four spare sprites follow the moving paddle. Render after the
   // explosion pass just as the game does, including on the last blast frame.
   const twinkle = ['publish_blasts', 'publish_hud_sparkles', 'publish_sparkles'];

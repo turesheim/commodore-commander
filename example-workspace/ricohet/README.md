@@ -12,6 +12,8 @@ release an extra ball. You lose a life when the last ball falls.
 
 Gold sparkles mark a wide paddle. It grows eight pixels on each side,
 shifting inward if a wall is in the way. Cyan sparkles mark a magnet hit.
+The magnet pulls the ball toward your paddle through bricks and other balls.
+Keep the paddle under it to catch it, then press fire to launch it again.
 The score sparkles gold when you collect **×2**. The lives counter sparkles
 green when you earn an extra life. Both counters can sparkle together.
 Sparkles pause while Dynamite uses sprites 4–7.
