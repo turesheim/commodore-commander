@@ -495,6 +495,7 @@ function physics() {
   set(address('bFireButtonPressed'), 1);
   call('check_paddle_collision');
   expect('resting ball relaunch', first, 104, contactY, -16, -108);
+  expect('normal returns and serves leave no trail', address('trailBall'), 0);
   set(address('bFireButtonPressed'), 0);
   history(1, 104, 228);
   ball(1, 104, 232, 0, 64);
@@ -562,6 +563,38 @@ function physics() {
   set(address('bFireButtonPressed'), 1);
   call('measure_paddle_motion', 'check_paddle_collision');
   expect('powered hit on wide paddle', first, 112, contactY, -16, -112);
+  const trail = [...twinkle, 'publish_trail'];
+  call(...trail);
+  expect('no flame ahead of the ball at impact', 'd015', 7);
+  for (const [x, y] of [[109, 220], [106, 213], [103, 206], [106, 199]]) {
+    ball(1, x, y);
+    call(...trail);
+  }
+  expect('power shot uses four spare sprites', 'd015', 0xf7);
+  expect('trail follows the preceding diagonal', 'd008', 103, 206, 106, 213, 109, 220, 112, 227);
+  expect('trail narrows from flame to embers', '07fc', 157, 158, 159, 159);
+  expect('trail cools from yellow to red', 'd02b', 7, 8, 8, 2);
+  ball(1, 109, 192);
+  call(...trail);
+  expect('trail bends after direction change', 'd008', 106, 199, 103, 206, 106, 213);
+  set(address('sparkleTicks'), 1);
+  ball(1, 112, 185);
+  call(...trail);
+  expect('pickup glints take precedence over fire', 'd01c', 0x0e);
+  ball(1, 115, 178);
+  call(...trail);
+  expect('trail keeps tracking behind glints', 'd008', 112, 185, 109, 192);
+  expect('trail tapers to two sprites', 'd015', 0x37);
+  ball(1, 118, 170);
+  call(...trail);
+  expect('last ember', 'd015', 0x17);
+  ball(1, 121, 162);
+  call(...trail);
+  expect('trail ends one third up the field', 'd015', 7);
+  expect('trail disarmed', address('trailBall'), 0);
+  ball(1, 121, 190, 0, 32);
+  call('start_trail', ...trail);
+  expect('downward rebound stops trail', address('trailBall'), 0);
   ball(2, 110, 120, 16, -32, 0, 0, 4, 6);
   set(address('fracX', 16), 12, 7);
   call('ball_lost');

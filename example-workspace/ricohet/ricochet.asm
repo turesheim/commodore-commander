@@ -171,6 +171,7 @@ well_done_text:
 #import "library/libSprite.asm"
 #import "library/dynamite.asm"
 #import "library/sparkle.asm"
+#import "library/trail.asm"
 #import "library/libInput.asm"
 #import "library/libScreen.asm"
 #import "library/difficulty.asm"
@@ -882,6 +883,7 @@ paddle_color_apply:
     lda SpriteMem+yl
     sta SP0Y
     jsr publish_sparkles
+    jsr publish_trail
     lda #1
     sta SpriteIndex
 animation_loop:
@@ -1008,7 +1010,12 @@ titleScreenBinaryBackgroundColor:
 // The space above the sprite tables ends at the VIC-II character set.
 * = physicsStart "Ball physics"
 #import "library/physics.asm"
-.if (* > $2800) .error "Ball physics overlaps character set"
+.if (* > $2740) .error "Ball physics overlaps trail sprites"
+
+* = $2740 "Power shot trail"
+trailStart:
+    CCSprite("graphics/trail.sprite")
+.if (* - trailStart != 3 * 64) .error "Expected three trail sprites"
 
 // The first directory entry boots the game. Each level loads at the same address.
 .disk [filename="ricochet.d64", name="RICOCHET!", id="cc 2a"] {

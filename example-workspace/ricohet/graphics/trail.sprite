@@ -1,0 +1,55 @@
+{
+  "format": "commodore-commander.sprite",
+  "version": 1,
+  "metadata": {
+    "machine": "c64"
+  },
+  "geometry": {
+    "width": 24,
+    "height": 21,
+    "multicolorWidth": 12,
+    "bytesPerRow": 3,
+    "dataBytes": 63,
+    "slotBytes": 64,
+    "bitOrder": "msb-left",
+    "byteOrder": "row-major",
+    "hardware": "vic-ii-sprite"
+  },
+  "colorMode": "multicolor",
+  "colors": {
+    "background": 0,
+    "foreground": 7,
+    "multicolor1": 1,
+    "multicolor2": 11
+  },
+  "data": "00000000000000000000000000000000280000AA0000960002968002558002968000960000AA00008A0000820000020000000000000000000000000000000000",
+  "frames": [
+    {
+      "name": "Flame",
+      "durationMs": 20,
+      "data": "00000000000000000000000000000000280000AA0000960002968002558002968000960000AA00008A0000820000020000000000000000000000000000000000"
+    },
+    {
+      "name": "Flare",
+      "durationMs": 20,
+      "data": "000000000000000000000000000000000000000800002A0000AA0000960000A600002A0000220000200000800000000000000000000000000000000000000000"
+    },
+    {
+      "name": "Embers",
+      "durationMs": 20,
+      "data": "00000000000000000000000000000000000000000000080000280000280000200000000000020000800000000000000000000000000000000000000000000000"
+    }
+  ],
+  "animation": {
+    "playback": "loop",
+    "defaultFrameDurationMs": 20
+  },
+  "target": {
+    "spriteDataAddress": 10048,
+    "spritePointerIndex": 4,
+    "screenAddress": 1024,
+    "vicBank": 0,
+    "c128VicMode": "c64-compatible",
+    "c64dtvExtendedPalette": false
+  }
+}

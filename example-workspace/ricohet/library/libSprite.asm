@@ -398,6 +398,8 @@ move_vertically:
 reset_sprite_data:
     php
     sei
+    lda #0
+    sta trailBall
     ldx #0
 @lp:
     lda BackupMem,x
@@ -424,6 +426,7 @@ reset_sprite_data:
 rts
 
 ball_lost:
+    jsr trail_ball_lost
     lda mode
     cmp #MODE_INTRO
     bne lost_in_game
@@ -1344,6 +1347,7 @@ launch_ball:
     jsr get_yv
     cmp #VelocityLoss+1
     bcc end_launch_ball
+    jsr start_trail
     jmp sfx_play_paddle_power
 
 launch_resting_ball:

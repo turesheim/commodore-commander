@@ -21,6 +21,7 @@ blastDY: .byte 0, 0,0,-1,1, -1,-1,1,1, 0,0,-2,2
 
 reset_blasts:
     lda #0
+    sta trailBall
     sta blastHead
     sta blastTail
     sta blastStep
