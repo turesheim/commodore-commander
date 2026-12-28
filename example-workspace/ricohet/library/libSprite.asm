@@ -97,6 +97,11 @@ paddleCenterCurrent:
     .byte PaddleCenterNormal
 
 paddle_update_geometry:
+    // Keep the collision box and the VIC sprite centred on the same pixel.
+    lda SpriteMem
+    clc
+    adc paddleCenterCurrent
+    pha
     lda paddleStateFlags
     and #PaddleStateWide
     bne paddle_apply_wide
@@ -114,7 +119,7 @@ paddle_apply_normal:
     sta paddleCenterCurrent
     lda #paddleSpriteData/64
     sta SPRITE0PTR
-    rts
+    jmp paddle_recentre
 
 paddle_apply_wide:
     lda #PaddleWidthWide
@@ -129,9 +134,17 @@ paddle_apply_wide:
     sta paddleCenterCurrent
     lda #widePaddleSpriteData/64
     sta SPRITE0PTR
+paddle_recentre:
+    pla
+    sec
+    sbc paddleCenterCurrent
+    jsr handle_paddle_bounds
+    sta SP0X
     rts
 
 paddle_enable_wide:
+    lda #7                      // Gold
+    jsr start_sparkles
     lda paddleStateFlags
     and #PaddleStateWide
     bne paddle_enable_wide_no_change
@@ -470,6 +483,7 @@ ball_lost_primary:
     jmp reset_game_not_finished
 !:
 
+    jsr reset_blasts
     lda #MODE_END
     sta mode
     LIBSCREEN_TIMED_TEXT(game_over_text)
@@ -849,6 +863,8 @@ check_brick_collision:
     rts
 
 activate_paddle_magnet:
+    lda #3                      // Cyan
+    jsr start_sparkles
     jsr sfx_play_magnet
     lda #$00
     jsr store_xa
@@ -875,6 +891,10 @@ rts
     extra_ball_brick:
         jsr clear_brick
         jsr spawn_extra_ball
+        jmp bounce_on_brick
+
+    dynamite_brick:
+        jsr ignite_dynamite
         jmp bounce_on_brick
 
     // Power-up: Expand the paddle
@@ -944,6 +964,8 @@ rts
         and #$fe
         cmp #$82
         beq extra_ball_brick
+        cmp #$84
+        beq dynamite_brick
         cmp #$86
         beq expand_paddle_brick
         cmp #$8a

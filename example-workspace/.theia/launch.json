@@ -34,16 +34,6 @@
     {
       "type": "commodore-vice",
       "request": "launch",
-      "name": "Debug arkanoid in VICE",
-      "preLaunchTask": "Commodore Commander: Build martin-galway-arkanoid",
-      "program": "${workspaceFolder}/out/arkanoid.prg",
-      "debugInfo": "${workspaceFolder}/out/arkanoid.dbg",
-      "sourceRoot": "${workspaceFolder}",
-      "stopOnEntry": true
-    },
-    {
-      "type": "commodore-vice",
-      "request": "launch",
       "name": "Debug visual-debugger-demo in VICE",
       "preLaunchTask": "Commodore Commander: Build visual-debugger-demo",
       "program": "${workspaceFolder}/out/visual-debugger-demo.prg",

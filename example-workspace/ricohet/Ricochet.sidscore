@@ -1,6 +1,6 @@
 ; Ricochet / Itema C64
 ; Music: 1 intro, 2 start, 3 game over, 4 high score, 5 in-game.
-; Effects: 6-12 preview pairs or singles. Trigger each named effect separately in play.
+; Effects: 6-13 preview pairs or singles. Trigger each named effect separately in play.
 ; Audition with ./play examples/games/Ricochet.sidscore --tune N
 ; For callable effects use the module exporter, e.g. Score.tune7.effect_BrickScore.
 ; All effect timings are PAL frames. Leave the playfield clear for impacts.
@@ -499,5 +499,25 @@ TUNE 12 {
     PITCH=F#5 @9
     PITCH=B5 @10
     GATE=OFF @17
+  }
+}
+
+; 13 / Dynamite. A sharp crack falls into a low, rough tail.
+; Gameplay can restart this after two ticks for the next brick.
+TUNE 13 {
+  TITLE "Dynamite"
+  EFFECT Explosion {
+    VOICE 3
+    LENGTH 8 TICKS
+    PRIORITY 78
+    RETRIGGER STEAL
+    WAVE=NOISE FREQ=$6800 ADSR=0,6,2,2 GATE=ON
+    FREQ=$1C00 @1
+    FREQ=$1000 @2
+    FREQ=$0B00 @3
+    FREQ=$0800 @4
+    FREQ=$0500 @5
+    FREQ=$0300 @6
+    GATE=OFF @7
   }
 }

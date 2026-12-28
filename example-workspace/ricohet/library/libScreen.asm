@@ -266,10 +266,8 @@ pulse_row:
     bcc !flash+
 !pickup:
     and #$fe
-    cmp #$82                    // Extra ball
-    beq !flash+
-    cmp #$86                    // Wide paddle
-    beq !flash+
+    cmp #$88                    // Extra ball, dynamite and wide paddle
+    bcc !flash+
     cmp #$8a                    // Magnet
     beq !flash+
     cmp #$8c                    // Drill

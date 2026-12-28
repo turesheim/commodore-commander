@@ -1,18 +1,26 @@
-// Screen zero is resident. All other screens use the same disk and RAM buffers.
+// The animated intro and guide share the level buffer without accessing disk.
+.macro resident_screen(source, end) {
+    jsr begin_loading
+    lda #<source
+    sta MEMCP_SRCVECT
+    lda #>source
+    sta MEMCP_SRCVECT+1
+    ldx #<end
+    ldy #>end
+    jmp unpack_level
+}
+
+load_power_guide:
+    resident_screen(guide_chars, guide_end)
+
 load_level_screen:
+    jsr reset_blasts
     lda #0
     sta drillHits
     sta doubleHits
     cpx #0
     bne load_disk_level
-    jsr begin_loading
-    lda #<level0_chars
-    sta MEMCP_SRCVECT
-    lda #>level0_chars
-    sta MEMCP_SRCVECT+1
-    ldx #<level0_end
-    ldy #>level0_end
-    jmp unpack_level
+    resident_screen(level0_chars, level0_end)
 
 load_disk_level:
     // LEVEL1 through LEVEL99. Keep the name length for retries.

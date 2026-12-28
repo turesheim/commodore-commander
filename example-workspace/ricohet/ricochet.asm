@@ -58,6 +58,9 @@ BallFramePtr:
 .const MODE_NAME = $07
 .const MODE_CONFIRMED = $08
 .const NoPlace = $ff
+.const GuideFrames = 10 * 50
+.const GuidePage = 1
+.const ScoresPage = 2
 .const BoardFrames = 8 * 50
 
 .const MUSIC_TITLE = 1
@@ -165,6 +168,8 @@ well_done_text:
 *******************************************************************************/
 #import "library/audio.asm"
 #import "library/libSprite.asm"
+#import "library/dynamite.asm"
+#import "library/sparkle.asm"
 #import "library/libInput.asm"
 #import "library/libScreen.asm"
 #import "library/difficulty.asm"
@@ -207,6 +212,7 @@ StartingYPosition:
 introImageTimer:
     .byte 0
 
+demoPage: .byte 0               // Zero while the balls are moving
 demoFramesLeft:
     .word 0
 nextDemoLevel:
@@ -241,7 +247,7 @@ initialize:
     lda #DemoSpriteMask
     sta SPENA
 
-    lda #%00111110              // Specify multicolor for the ball sprites
+    lda #%11111110              // Multicolour balls and explosions
     sta SPMC
     lda #$01                    // Color light gray
     sta SPMC0                   // Set shared multicolor #1
@@ -249,6 +255,7 @@ initialize:
     sta SPMC1                   // Set shared multicolor #2
 
     lda #$00                    // Disable xpand-y
+    sta MSIGX                   // All sprites stay within the first 256 pixels
     sta SPRYEXP
 
     lda #%00000001              // Expand horizontally for wider paddle
@@ -437,17 +444,35 @@ reset_demo_screen:
 demo_screen_ready:
     rts
 
-// Screen zero separates every pair of playable levels, including the wrap.
+// Animated intro -> power-up guide -> level demo -> high scores.
 advance_demo_screen:
-    ldx CurrentLevel
-    beq !level+
-    lda showingScores
-    bne !back+
-    inc showingScores
-    lda #NoPlace
-    sta entryRank
     lda #0
     sta SPENA
+    lda demoPage
+    beq !show+
+    ldx #0
+    stx demoPage
+    cmp #GuidePage
+    beq !level+
+    jmp !load+                  // Return from high scores to screen zero
+!show:
+    lda CurrentLevel
+    bne !scores+
+    lda #GuidePage
+    sta demoPage
+    lda #<GuideFrames
+    sta demoFramesLeft
+    lda #>GuideFrames
+    sta demoFramesLeft+1
+    jsr load_power_guide
+guide_ready:
+    jsr gameUpdateHighScore
+    jmp gameUpdateScore
+!scores:
+    lda #ScoresPage
+    sta demoPage
+    lda #NoPlace
+    sta entryRank
     lda #<BoardFrames
     sta demoFramesLeft
     lda #>BoardFrames
@@ -456,10 +481,6 @@ advance_demo_screen:
     result_line(20, 7, demoPrompt, 12, 3)
 board_ready:
     rts
-!back:
-    dec showingScores
-    ldx #0
-    beq !load+
 !level:
     ldx nextDemoLevel
     inc nextDemoLevel
@@ -469,8 +490,6 @@ board_ready:
     sta nextDemoLevel
 !load:
     stx CurrentLevel
-    lda #0
-    sta SPENA
     jsr load_level_screen
     jmp reset_demo_screen
 
@@ -504,7 +523,7 @@ start_game:
     lda #MODE_SERVE
     sta mode
     lda #0
-    sta showingScores
+    sta demoPage
     sta gravityPhase
     sta wHudScore+2
     sta wHudScore
@@ -533,6 +552,7 @@ start_game:
 *******************************************************************************/
 demo_input:
     lda CurrentLevel
+    ora demoPage
     beq !intro+
     jsr demo_difficulty
     bcc !fire+
@@ -568,7 +588,7 @@ demo_input_continue:
     dec demoFramesLeft+1
 !:
     dec demoFramesLeft
-    lda showingScores
+    lda demoPage
     beq !+
     rts
 !:
@@ -641,7 +661,16 @@ read_controller:
     cpx #PaddleFire
     bne mouse_input               // Keyboard starts default to the 1351
     eor #$ff                    // Paddles report an absolute, reversed position
-    jmp handle_paddle_bounds
+absolute_paddle_position:
+    // Keep the same dial angle centred after the paddle grows.
+    ldx paddleCenterCurrent
+    cpx #PaddleCenterNormal
+    beq handle_paddle_bounds
+    sec
+    sbc #PaddleCenterWide-PaddleCenterNormal
+    bcs handle_paddle_bounds
+    lda #PaddleLeftBounds
+    bne handle_paddle_bounds
 
 mouse_input:
     // The 1351 reports a wrapping six-bit counter in POTX bits 1..6.
@@ -754,15 +783,16 @@ music_tick:
     jmp IRQROMEXIT
 
 irq_audio_done:
-    lda showingScores
+    lda demoPage
     bne !input+
     jsr publish_ball_positions
+    jsr publish_blasts
 !input:
     lda SpriteMem
     sta previousPaddleX
     jsr decide_on_input         // Decide whether or not to do the paddle or demo input
 
-    lda showingScores
+    lda demoPage
     beq !+
     jmp IRQROMEXIT
 !:
@@ -849,6 +879,7 @@ paddle_color_apply:
     sta SP0X
     lda SpriteMem+yl
     sta SP0Y
+    jsr publish_sparkles
     lda #1
     sta SpriteIndex
 animation_loop:
@@ -906,6 +937,7 @@ animation_loop:
         bne !+
         jsr check_ball_collisions
     !:
+    jsr blast_tick
     jsr pulse_pickups
 irq_animation_end:
         // IRQ entry already acknowledged this frame. Keep any tick pending after a level change.
@@ -922,7 +954,16 @@ irq_animation_end:
     .byte bricks, startX, startY
 }
 
-*=$0900 "Level Data - Intro"
+// Keep both intro screens resident. The guide has no playable level data.
+guide_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/power-ups.screen", "both", $80)
+    level_data(!raw-, 0, 0, 0)
+}
+guide_end:
+
+* = * "Level Data - Intro"
 level0_chars:
 .modify CCPack() {
 !raw:
@@ -930,7 +971,19 @@ level0_chars:
     level_data(!raw-, 5, 116, 103)
 }
 level0_end:
-.if (* > PackedLevel || LevelBuffer + LevelBytes > $1c00) .error "Level buffer overlaps graphics"
+.if (* > TITLE_SCREEN_ADDR) .error "Intro screens overlap title screen"
+.if (LevelBuffer + LevelBytes > $1c00) .error "Level buffer overlaps graphics"
+
+// VIC bank zero, directly after the BASIC stub and below the disk buffer.
+*=$0840 "Dynamite explosions"
+explosionStart:
+    CCSprite("graphics/explosion.sprite")
+.if (* - explosionStart != 8 * 64) .error "Expected eight explosion frames"
+* = * "Paddle sparkles"
+sparkleStart:
+    CCSprite("graphics/sparkle.sprite")
+.if (* - sparkleStart != 7 * 64) .error "Expected seven sparkle frames"
+.if (* > PackedLevel) .error "Effect sprites overlap disk buffer"
 
 /*******************************************************************************
  INTRO KOALA DATA
@@ -984,7 +1037,7 @@ level2_chars:
 .modify CCPack() {
 !raw:
     CCScreen("graphics/dig-dug.screen")
-    level_data(!raw-, 67, 116, 79)
+    level_data(!raw-, 69, 116, 79)
 }
 .if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
 

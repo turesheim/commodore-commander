@@ -15,7 +15,7 @@
   "colors": {
     "border": 0,
     "background": 0,
-    "foreground": 1,
+    "foreground": 9,
     "multicolor1": 14,
     "multicolor2": 2
   },
@@ -1065,15 +1065,15 @@
       "color": 7
     },
     {
-      "character": 149,
-      "color": 7
-    },
-    {
-      "character": 146,
-      "color": 7
-    },
-    {
       "character": 147,
+      "color": 7
+    },
+    {
+      "character": 148,
+      "color": 7
+    },
+    {
+      "character": 149,
       "color": 7
     },
     {
@@ -2345,16 +2345,16 @@
       "color": 9
     },
     {
-      "character": 147,
+      "character": 149,
       "color": 9
     },
     {
-      "character": 140,
-      "color": 7
+      "character": 132,
+      "color": 1
     },
     {
-      "character": 141,
-      "color": 7
+      "character": 133,
+      "color": 1
     },
     {
       "character": 146,
@@ -2509,20 +2509,20 @@
       "color": 9
     },
     {
-      "character": 32,
-      "color": 11
+      "character": 146,
+      "color": 9
     },
     {
-      "character": 32,
-      "color": 11
+      "character": 149,
+      "color": 9
     },
     {
-      "character": 32,
-      "color": 11
+      "character": 146,
+      "color": 9
     },
     {
-      "character": 32,
-      "color": 11
+      "character": 149,
+      "color": 9
     },
     {
       "character": 32,
@@ -2674,11 +2674,11 @@
     },
     {
       "character": 32,
-      "color": 11
+      "color": 8
     },
     {
       "character": 32,
-      "color": 11
+      "color": 9
     },
     {
       "character": 32,
@@ -2998,7 +2998,7 @@
     },
     {
       "character": 32,
-      "color": 11
+      "color": 8
     },
     {
       "character": 32,

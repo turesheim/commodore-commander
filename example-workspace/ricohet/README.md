@@ -10,13 +10,23 @@ shot. Move the paddle at impact to add spin. Press fire as the ball lands
 for a stronger bounce. Some bricks widen the paddle, attract the ball or
 release an extra ball. You lose a life when the last ball falls.
 
+Gold sparkles mark a wide paddle. It grows eight pixels on each side,
+shifting inward if a wall is in the way. Cyan sparkles mark a magnet hit.
+The sparkles follow the paddle and pause while Dynamite uses sprites 4–7.
+
 Power-ups and directional speed pads pulse every 240 ms on PAL.
 Each colour lasts 60 ms.
 The whole brick brightens from dark green, dark blue, dark grey or brown
 through light green, light blue, light grey or orange to white. It fades
 back through the same middle colour.
 
-All ten levels include two more bonuses. Hit the chevrons to **drill** through
+Hit **Dynamite** (screen codes `$84/$85`) in the centre of Three Balls to
+blow up breakable bricks within two brick positions. The blast spreads to
+four neighbours, four diagonals and four outer tips. Each brick scores once.
+Walls and speed pads survive. A bonus destroyed by the blast scores points
+without activating its effect. Keep playing while the explosions run.
+
+Hit **Drill** to pass through
 the next three ordinary bricks without bouncing. Hit the **×2** brick
 to double the points for the next eight bricks. All balls share both bonuses.
 You can combine them, and both reset when the next level loads.
@@ -26,11 +36,16 @@ build tasks and launches live in that folder’s `.theia` directory.
 
 ## Run the demo
 
-After the title image, the automatic paddle plays the intro for 20 seconds
-and a level for 20 seconds. The top ten scores appear for eight seconds
-before the intro returns. The intro uses three balls. Each level starts with
-one ball at the normal drop point. The sequence wraps after level ten.
-Press fire during the intro, a level demo or the leaderboard to start a game.
+After the title image, the automatic paddle plays the three-ball intro for
+20 seconds. A ten-second [power-up guide](graphics/power-ups.screen) pairs
+each power-up and speed pad with its symbol. The next level plays for
+20 seconds, starting with one ball at the
+normal drop point. The top ten scores appear for eight seconds before the
+intro returns. The sequence wraps after level ten.
+
+Press fire on any of these screens to start a game. During the guide, level
+demo or leaderboard, press **1**, **2** or **3** to start on Easy, Normal
+or Hard.
 
 1. Open [ricochet.asm](ricochet.asm). In **Run and Debug**, choose **Ricochet!**. Press **Ctrl+F5** to run or **F5** to debug. Both build first.
 2. Let the bitmap title run for about five seconds. Three animated balls
@@ -91,8 +106,8 @@ folder needs the same disk for level changes.
 - **Manual** — mount the D64 on drive 8, type `LOAD"*",8,1`, then `RUN`.
   If a level cannot load, check the disk and press fire to retry.
 
-The border pulses while the drive loads a level. The intro stays in RAM at
-`$0900`, so returning to it needs no disk access.
+The border pulses while the drive loads a level. The intro and power-up
+guide stay compressed in RAM so both can appear without disk access.
 
 To keep music playing during 1541 seeks, the game copies the compatible
 C64 KERNAL into the 8 KiB of RAM under ROM at `$E000–$FFFF` during startup.
@@ -143,9 +158,12 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | Editor document | Build input | Where to see the result |
 | --- | --- | --- |
 | [intro.screen](graphics/intro.screen) | Saved screen | Automatic demo after the title |
+| [power-ups.screen](graphics/power-ups.screen) | Saved screen | Power-up guide before each level demo |
 | [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
+| [sparkle.sprite](graphics/sparkle.sprite) | Seven frames | Wide paddle and magnet sparkles |
+| [explosion.sprite](graphics/explosion.sprite) | Eight frames | Dynamite blasts on sprites 4–7 |
 | [ball.sprite](graphics/ball.sprite) | All frames | Twelve multicolour animation frames |
 
 The Itema logo uses a 9 × 3 character block in the sidebar on every screen.
@@ -166,11 +184,14 @@ is set separately in each `level_data` call in [ricochet.asm](ricochet.asm).
 
 For a first change, recolour a few cells in the intro and save.
 Changing colours leaves the collision codes intact. Keep screens at 40 × 25
-and retain all twelve ball frames. All eleven screens link to the shared character set.
+and retain all twelve ball frames. All twelve screens link to the shared character set.
 Save a glyph change to refresh the open screen previews.
 
 ## Change the sound
 
 Open [the shared score](Ricochet.sidscore) to preview the
-title, serve, game over, high score and gameplay tunes (1–5). Tunes 6–12
-preview the individual effects. Rebuild the game to hear your edits in play.
+title, serve, game over, high score and gameplay tunes (1–5). Tunes 6–13
+preview the individual effects. Tune 13 is the Dynamite explosion. Each
+destroyed brick gets a burst on voice 3. Simultaneous explosions sound
+40 ms apart on PAL while the two music voices continue.
+Rebuild the game to hear your edits in play.
