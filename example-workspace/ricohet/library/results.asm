@@ -1,11 +1,8 @@
 #importonce
 
-// Consume raw BCD points in groups of two on Easy. Hard awards two
-// points per group. Never feed adjusted points back into extra lives.
-pointsLeft: .word 0
-pointsSpent: .byte 2,1,1
-pointsEarned: .byte 1,1,2
-tallyBatch: .byte 0
+// Compute the adjusted total once, then animate at most 100 PAL ticks.
+finalScore: .byte 0,0,0
+tallyStep: .byte 0,0,0
 cueFrames: .word 0
 
 resultsHeading: .text "score modifier"
@@ -69,16 +66,22 @@ draw_results:
     bne !modifier-
 
     jsr gameUpdateScore
-    result_line(9, 16, SCREENRAM+40*HUDRow+HUDScoreColumn0, 4, 15)
-    lda wHudScore
-    sta pointsLeft
-    lda wHudScore+1
-    sta pointsLeft+1
-    // Batch larger totals to keep the count-up to a few seconds.
-    lsr
-    clc
-    adc #1
-    sta tallyBatch
+    result_line(9, 14, SCREENRAM+40*HUDRow+HUDScoreStart, 6, 15)
+    jsr adjust_score
+    // Dropping the low BCD byte divides by 100. Add one so that the
+    // step is nonzero even for small scores.
+    sed
+    sec
+    lda finalScore+1
+    adc #0
+    sta tallyStep
+    lda finalScore+2
+    adc #0
+    sta tallyStep+1
+    lda #0
+    adc #0
+    sta tallyStep+2
+    cld
     lda #0
     sta wHudScore
     sta wHudScore+1
@@ -124,53 +127,91 @@ result_tick:
 !done:
     rts
 
-count_points:
-    ldx difficulty
-    ldy tallyBatch
-    sed
-!point:
-    sec
-    lda pointsLeft
-    sbc pointsSpent,x
-    pha
-    lda pointsLeft+1
-    sbc #0
-    bcc !finished+
-    sta pointsLeft+1
-    pla
-    sta pointsLeft
+adjust_score:
+    lda difficulty
+    cmp #EASY
+    beq !half+
+    cmp #HARD
+    beq !double+
+    .for (var i=0; i<3; i++) {
+        lda wHudScore+i
+        sta finalScore+i
+    }
+    rts
+!half:
+    // Shift across all six digits. Each carried bit has weight five
+    // in the next decimal digit instead of eight, so subtract three.
     clc
-    lda wHudScore
-    adc pointsEarned,x
-    sta wHudScore
-    lda wHudScore+1
-    adc #0
-    sta wHudScore+1
-    bcc !next+
-    inc wHudScore+2
+    ldx #2
+!pair:
+    lda wHudScore,x
+    ror
+    php
+    bpl !low+
+    sec
+    sbc #$30
+!low:
+    sta finalScore,x
+    and #8
+    beq !next+
+    lda finalScore,x
+    sec
+    sbc #3
+    sta finalScore,x
 !next:
-    dey
-    bne !point-
+    plp
+    dex
+    bpl !pair-
+    rts
+!double:
+    sed
+    clc
+    .for (var i=0; i<3; i++) {
+        lda wHudScore+i
+        adc wHudScore+i
+        sta finalScore+i
+    }
     cld
+    bcc !done+
+    lda #$99
+    sta finalScore
+    sta finalScore+1
+    sta finalScore+2
+!done:
+    rts
+
+count_points:
+    sed
+    clc
+    .for (var i=0; i<3; i++) {
+        lda wHudScore+i
+        adc tallyStep+i
+        sta wHudScore+i
+    }
+    cld
+    bcs !finished+             // Last step crossed 999,999
+    .for (var i=2; i>=0; i--) {
+        lda wHudScore+i
+        cmp finalScore+i
+        bcc draw_tally
+        bne !finished+
+    }
+    jmp !finished+
 draw_tally:
     jsr gameUpdateScore
-    result_line(15, 16, SCREENRAM+40*HUDRow+HUDScoreColumn0, 4, 1)
-    lda wHudScore+2
-    beq !+
-    ora #$30
-    sta SCREENRAM+40*15+15
-    lda #1
-    sta COLORRAM+40*15+15
-!:
+    result_line(15, 14, SCREENRAM+40*HUDRow+HUDScoreStart, 6, 1)
     rts
 !finished:
-    pla
-    cld
+    .for (var i=0; i<3; i++) {
+        lda finalScore+i
+        sta wHudScore+i
+    }
     jsr draw_tally
     lda #MODE_RESULT
     sta mode
     set_text_timer(TEXT_TIMER)
     jsr rank_score
+    jsr gameUpdateHighScore
     lda entryRank
     bne !done+
     result_line(19, 8, high_score_text, 9, 7)

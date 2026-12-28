@@ -38,7 +38,8 @@ wColorRAMRowStart: // COLORRAM + 40*0, 40*1, 40*2, 40*3, 40*4 ... 40*24
     .word COLORRAM+600, COLORRAM+640, COLORRAM+680, COLORRAM+720, COLORRAM+760
     .word COLORRAM+800, COLORRAM+840, COLORRAM+880, COLORRAM+920, COLORRAM+960
 
-.const HUDScoreColumn0              = 35
+.const HUDScoreStart                = 33
+.const HUDLivesStart                = 35
 .const HUDScoreColumn1              = 36
 .const HUDScoreColumn2              = 37
 .const HUDScoreColumn3              = 38
@@ -292,60 +293,33 @@ pulse_row:
     bne !brick-
     rts
 
-// A five-digit result uses the separator column for the leading 1.
-.macro draw_score(value, row) {
-    lda value+2
-    bne !digit+
-    lda #10
-!digit:
-    ora #$30
-    sta SCREENRAM+40*row+HUDScoreColumn0-1
-    .for (var i = 0; i < 2; i++) {
-        lda value+1-i
+// Draw packed BCD most significant digit first.
+.macro draw_number(value, bytes, row, column) {
+    .for (var i = 0; i < bytes; i++) {
+        lda value+bytes-1-i
         lsr
         lsr
         lsr
         lsr
         ora #$30
-        sta SCREENRAM+40*row+HUDScoreColumn0+i*2
-        lda value+1-i
+        sta SCREENRAM+40*row+column+i*2
+        lda value+bytes-1-i
         and #$0f
         ora #$30
-        sta SCREENRAM+40*row+HUDScoreColumn1+i*2
+        sta SCREENRAM+40*row+column+1+i*2
     }
 }
 
 gameUpdateScore:
-    draw_score(wHudScore, HUDRow)
+    draw_number(wHudScore, 3, HUDRow, HUDScoreStart)
     rts
 
 gameUpdateHighScore:
-    draw_score(wHudHiScore, HUDRow+2)
+    draw_number(wHudHiScore, 3, HUDRow+2, HUDScoreStart)
     rts
 
 gameUpdateLives:
-    // -------- 1st digit --------
-    lda wHudLives+1
-    and #%00001111
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn1, HUDRow+4, ZeroPage9)
-    // -------- 2nd digit --------
-    lda wHudLives
-    and #%11110000
-    lsr
-    lsr
-    lsr
-    lsr
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn2, HUDRow+4, ZeroPage9)
-    // -------- 3rd digit --------
-    lda wHudLives
-    and #%00001111
-    ora #$30
-    sta ZeroPage9
-    LIBSCREEN_SETCHARACTER_S_VVA(HUDScoreColumn3, HUDRow+4, ZeroPage9)
+    draw_number(wHudLives, 2, HUDRow+4, HUDLivesStart)
     rts
 
 gameUpdateBricks:

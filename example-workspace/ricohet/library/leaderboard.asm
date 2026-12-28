@@ -118,11 +118,8 @@ draw_board:
     ora scores+1,x
     ora scores+2,x
     beq !empty+
-    ldy #17
-    lda scores+2,x
-    ora #$30
-    sta (MEMCP_SRCVECT),y
-    .for (var digit = 1; digit >= 0; digit--) {
+    ldy #15
+    .for (var digit = 2; digit >= 0; digit--) {
         iny
         lda scores+digit,x
         lsr

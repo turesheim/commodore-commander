@@ -87,7 +87,8 @@ All three difficulties award an extra life every 50 points during play.
 
 After the last life, *Gravity* plays once. The playfield then shows the raw
 score, difficulty modifier and a counter that starts at zero. Only the final
-total can set a high score.
+total can set a high score. Both the running score and the final result stop
+at **999,999**, even when a bonus or Hard mode would take them higher.
 
 ## High scores
 

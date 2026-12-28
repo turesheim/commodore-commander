@@ -819,7 +819,7 @@ function physics() {
   set('d010', 2); // Preserve an unrelated sprite X bit throughout the effect.
   call(...twinkle);
   expect('score sparkle uses high X coordinates', 'd010', 0xf2);
-  expect('gold glints over four score digits', 'd008', 40, 88, 48, 80, 56, 76, 64, 84);
+  expect('gold glints across six score digits', 'd008', 26, 88, 38, 80, 50, 76, 62, 84);
   expect('score sparkle colours', 'd02b', 7, 1, 7, 7);
   for (let i = 1; i <= 9; i++) {
     hit(0x80);
@@ -843,7 +843,7 @@ function physics() {
   set(address('wHudScore'), 0x99, 0, 0);
   hit(0x8e); // Reaching 100 on the pickup itself should sparkle both counters.
   call(...twinkle);
-  expect('simultaneous score and lives glints', 'd008', 40, 88, 54, 112, 56, 76, 62, 116);
+  expect('simultaneous score and lives glints', 'd008', 26, 88, 54, 112, 50, 76, 62, 116);
   expect('both awards visible', 'd02b', 7, 1, 7, 13);
   set(address('blastFrame'), 1);
   set(address('blastMask'), 0x10);
@@ -1017,27 +1017,55 @@ function physics() {
     set('dc03', 0);
   }
 
-  for (const [level, raw, total, frames] of [
-    [0, 0x15, 0x07, 8], [1, 0x15, 0x15, 16], [2, 0x15, 0x30, 16],
-    [0, 0x01, 0, 1], [2, 0x9999, 0x19998, 130]
+  // Pack numeric test inputs independently of the game's decimal arithmetic.
+  const bcd = value => value.toString().padStart(6, '0').match(/../g).reverse().map(pair => parseInt(pair, 16));
+  const scoreText = value => Buffer.from(value.toString().padStart(6, '0'));
+  const hud = row => hex(0x400 + 40 * row + 33);
+  set(address('mode'), 0);
+  set(address('doubleHits'), 0);
+  set(address('BrickCount'), 30);
+  for (const threshold of [10000, 100000, 999950]) {
+    set(address('wHudScore'), ...bcd(threshold - 1));
+    set(address('wHudNextExtraLife'), ...bcd(threshold));
+    set(address('wHudLives'), 9, 0);
+    call('brick_updates');
+    expect('carry to ' + threshold, address('wHudScore'), ...bcd(threshold));
+    expect('six digit HUD ' + threshold, hud(5), ...scoreText(threshold));
+    expect('award at ' + threshold, address('wHudLives'), 0x10, 0);
+    call('brick_updates');
+    expect('no repeated award at ' + threshold, address('wHudLives'), 0x10, 0);
+  }
+  set(address('wHudScore'), ...bcd(999998));
+  set(address('doubleHits'), 1);
+  call('brick_updates', 'brick_updates');
+  expect('double points saturate', address('wHudScore'), ...bcd(999999));
+  expect('no life threshold wrap', address('wHudLives'), 0x10, 0);
+  for (const [level, raw] of [
+    [0, 15], [1, 15], [2, 15], [0, 1], [2, 9999], [1, 10000], [0, 123457],
+    [0, 999999], [1, 999999], [2, 499999], [2, 500000], [2, 999999]
   ]) {
-    const label = 'difficulty ' + level + ' score ' + raw.toString(16);
+    const total = Math.min(999999, Math.floor(raw * [0.5, 1, 2][level]));
+    const label = 'difficulty ' + level + ' score ' + raw;
     set(address('difficulty'), level);
-    set(address('wHudScore'), raw, raw >> 8, 0);
-    set(address('wHudHiScore'), 0x10, 0, 0);
+    set(address('wHudScore'), ...bcd(raw));
+    set(address('wHudHiScore'), ...bcd(10));
     set('0400', 0xf0);
     set('0441', 0xf1);
     call('begin_tally');
     expect(label + ' border', '0400', 0xf0);
     expect(label + ' sidebar', '0441', 0xf1);
-    expect(label + ' starts at zero', hex(0x400 + 40 * 15 + 16), 48, 48, 48, 48);
-    for (let i = 0; i < frames; i += 60) call(...Array(Math.min(60, frames - i)).fill('count_points'));
-    expect(label, address('wHudScore'), total, total >> 8, total >> 16);
-    const record = Math.max(total, 0x10);
-    expect(label + ' record', address('wHudHiScore'), record, record >> 8, record >> 16);
+    expect(label + ' raw', hex(0x400 + 40 * 9 + 14), ...scoreText(raw));
+    expect(label + ' starts at zero', hex(0x400 + 40 * 15 + 14), ...scoreText(0));
+    const step = Math.floor(total / 100) + 1;
+    const frames = Math.max(1, Math.ceil(total / step));
+    for (let i = 1; i < frames; i += 60) call(...Array(Math.min(60, frames - i)).fill('count_points'));
+    expect(label + ' before final step', address('wHudScore'), ...bcd((frames - 1) * step));
+    call('count_points');
+    expect(label, address('wHudScore'), ...bcd(total));
+    expect(label + ' record', address('wHudHiScore'), ...bcd(Math.max(total, 10)));
+    expect(label + ' best HUD', hud(7), ...scoreText(Math.max(total, 10)));
     expect(label + ' finished', address('mode'), 6);
-    const digits = total.toString(16).padStart(4, '0');
-    expect(label + ' displayed', hex(0x400 + 40 * 15 + 20 - digits.length), ...Buffer.from(digits));
+    expect(label + ' displayed', hex(0x400 + 40 * 15 + 14), ...scoreText(total));
   }
   set(address('difficulty'), 1);
   set(address('mode'), 0);
@@ -1084,9 +1112,9 @@ function physics() {
   typeKey(0, 1);
   expect('confirmed', address('mode'), 8);
   expect('stored name', address('scores', 36), 1, 2, 3, 4, 5, 6, 7, 8);
-  set(address('wHudScore'), 0x98, 0x99, 1);
+  set(address('wHudScore'), ...bcd(999998));
   call('rank_score', 'draw_board');
-  expect('five digit leader', hex(0x400 + 40 * 7 + 17), ...Buffer.from('19998'));
+  expect('six digit leader', hex(0x400 + 40 * 7 + 16), ...scoreText(999998));
   expect('name follows score on redraw', hex(0x400 + 40 * 11 + 7), 1, 2, 3, 4, 5, 6, 7, 8);
   call('begin_name');
   const digits = [[4, 3], [7, 0], [7, 3], [1, 0], [1, 3], [2, 0], [2, 3], [3, 0], [3, 3], [4, 0]];
@@ -1105,7 +1133,7 @@ function physics() {
   typeKey(0, 1);
   expect('eight-character name after confirmation', firstName, 3, ...Buffer.from('6413511'));
   expect('stored alphanumeric name', address('scores', 3), 3, ...Buffer.from('6413511'));
-  set(address('wHudScore'), 0x99, 0x99, 1);
+  set(address('wHudScore'), ...bcd(999999));
   call('rank_score', 'begin_name');
   typeKey(1, 2); // A
   typeKey(5, 4); // Period
