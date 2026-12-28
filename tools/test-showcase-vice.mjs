@@ -51,9 +51,11 @@ function monitor(commands, cycles, verify, trueDrive = false) {
 function diskMusic() {
   const commands = ['delete 1', 'break ' + address('demo_screen_ready'), 'break ' + address('level_error'),
     'trace exec ' + address('loading_music_tick'), 'trace exec ' + address('music_tick')];
+  commands.push('break ' + address('board_ready'));
   const sequence = [1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10];
   const current = address('CurrentLevel');
   for (let i = 0; i < sequence.length; i++) {
+    if (!sequence[i]) commands.push('> ' + address('demoFramesLeft') + ' 01 00', 'x');
     commands.push('> ' + address('demoFramesLeft') + ' 01 00', 'x', 'm ' + current + ' ' + current);
   }
   commands.push('quit');
@@ -134,9 +136,15 @@ function verifyLevelBuffers(cwd) {
 function demoSequence() {
   const sequence = [0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 1, 0, 2];
   const commands = ['delete 1', 'break ' + address('demo_screen_ready'),
-    'trace exec ' + address('demo_input_continue')];
+    'trace exec ' + address('demo_input_continue'), 'break ' + address('board_ready')];
   const read = name => commands.push('m ' + address(name) + ' ' + address(name));
   for (let i = 0; i < sequence.length; i++) {
+    if (i && !sequence[i]) {
+      commands.push('x');
+      read('showingScores');
+      commands.push('m 047f 0489'); // HIGH SCORES at row 3, column 7
+      if (i > 2) commands.push('> ' + address('demoFramesLeft') + ' 01 00');
+    }
     if (i) commands.push('x');
     if (sequence.indexOf(sequence[i]) === i) {
       commands.push('bsave "level' + sequence[i] + '" 0 1400 1bd2');
@@ -180,9 +188,13 @@ function demoSequence() {
   const screens = log.split('>C:' + address('CurrentLevel'));
   const frames = i => (screens[i].match(/Trace  exec/g) ?? []).length;
   // The input that triggers a switch belongs to the new screen.
-  assert.equal(frames(1) - 1, 1500);
-  assert.equal(frames(2), 1500);
-  console.log('30-second intro and level, all demo transitions, wraparound and fire to start passed');
+  assert.equal(frames(1) - 1, 1000);
+  const [level, leaderboard] = screens[2].split('>C:' + address('showingScores'));
+  assert.equal(level.match(/Trace  exec/g).length, 1000);
+  assert.equal(leaderboard.match(/Trace  exec/g).length, 400);
+  assert.deepEqual(values('showingScores'), Array(11).fill(1));
+  assert.equal((log.match(/>C:047f  08 09 07 08\s+20 13 03 0f/gi) ?? []).length, 11);
+  console.log('20-second intro, 20-second level, 8-second leaderboard, wraparound and fire to start passed');
 }
 
 function gameplay() {
@@ -227,12 +239,21 @@ function gameplay() {
     cue();
     resume(loop);
     cue();
+    const name = stopAt('name_tick');
+    commands.push('x');
+    read('entryRank');
+    // Type A or B on the actual name-entry IRQ, then Return on column 0.
     const results = stopAt('start_intro_sequence');
+    commands.push('delete ' + name, 'watch store dc00', '> dc01 00',
+      ...Array(highScore ? 5 : 3).fill('x'), highScore ? '> dc03 10' : '> dc03 04',
+      'x', '> dc03 00', 'x', 'x', '> dc03 02', 'x', '> dc03 00', 'delete ' + (++checkpoint));
     commands.push('x');
     cue();
     read('wHudHiScore');
     resume(results);
     cue();
+    commands.push('m ' + address('scores', 3) + ' ' + address('scores', 3));
+    commands.push('m ' + address('scores', 14) + ' ' + address('scores', 14));
   }
   cue();
   const loading = start();
@@ -281,6 +302,9 @@ function gameplay() {
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
   assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 3, 1, 2, 5, 3, 3, 4, 1]);
   assert.deepEqual(values(address('wHudHiScore')), [1, 2]);
+  assert.deepEqual(values(address('entryRank')), [1, 0]);
+  assert.deepEqual(values(address('scores', 3)), [32, 2]);
+  assert.deepEqual(values(address('scores', 14)), [1, 32]);
   assert.deepEqual(values(address('sfx_claim'), 3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 11, 11, 0, 8, 6]);
   const counts = [3, 1, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 0, 3, 1, 1, 1, 1, 0, 3];
   assert.deepEqual(values(address('BallCount')), counts);
@@ -522,13 +546,14 @@ function physics() {
   // Enter the demo input path with a level already on screen. Stop
   // driving the keyboard matrix before the disk loader takes over.
   const demo = address('demo_input');
+  let keyboardWatch = 2;
   function demoKey(columns) {
     commands.push('> c000 20 ' + demo.slice(2) + ' ' + demo.slice(0, 2) + ' 4c 00 c1');
     set(address('CurrentLevel'), 4);
     set(address('mode'), 1);
     commands.push('watch store dc00', 'g c000', '> dc01 00');
     for (const mask of [0, ...columns]) commands.push('> dc03 ' + hex(mask, 2), 'x');
-    commands.push('> dc03 00', 'delete 2', 'x');
+    commands.push('> dc03 00', 'delete ' + (++keyboardWatch), 'x');
   }
   demoKey([8]);
   expect('held intro key does not launch', address('mode'), 1);
@@ -570,6 +595,68 @@ function physics() {
   }
   set(address('difficulty'), 1);
   set(address('mode'), 0);
+  // A full list of 100, 90, ... 10. Names identify records during shifts.
+  for (let i = 0; i < 10; i++) {
+    set(address('scores', 11 * i), i ? (10 - i) * 16 : 0, i ? 0 : 1, 0, i + 1, ...Array(7).fill(32));
+  }
+  for (const score of [0, 0x09, 0x10]) {
+    set(address('wHudScore'), score, 0, 0);
+    call('rank_score');
+    expect('cutoff rejects ' + score, address('entryRank'), 255);
+  }
+  set(address('wHudScore'), 0x80, 0, 0);
+  call('rank_score', 'begin_name');
+  expect('ties follow previous names', address('entryRank'), 3);
+  expect('earlier tie retained', address('scores', 22), 0x80, 0, 0, 3);
+  expect('score and name move to tenth', address('scores', 99), 0x20, 0, 0, 9);
+  const nameCell = hex(0x400 + 40 * 10 + 7);
+  expect('inline name prompt', nameCell, ...Array(8).fill(45));
+  const tick = address('name_tick');
+  function typeKey(column, bit) {
+    commands.push('watch store dc00', '> c000 20 ' + tick.slice(2) + ' ' + tick.slice(0, 2) + ' 4c 00 c1',
+      'g c000', '> dc01 00', ...Array(column + 1).fill('x'),
+      '> dc03 ' + hex(1 << bit, 2), 'x', '> dc03 00', 'delete ' + (++keyboardWatch), 'x');
+  }
+  typeKey(0, 1); // Return
+  expect('require a name', address('mode'), 7);
+  typeKey(1, 2); // A
+  typeKey(1, 2);
+  expect('held letter suppressed', address('nameSize'), 1);
+  call('name_tick'); // release for a repeated letter
+  typeKey(1, 2);
+  expect('repeated letter', nameCell, 1, 1);
+  typeKey(0, 0); // Delete
+  expect('delete at current rank', nameCell, 1, 45);
+  for (const [column, bit] of [[3, 4], [2, 4], [2, 2], [1, 6], [2, 5], [3, 2], [3, 5], [4, 1]]) {
+    typeKey(column, bit); // B through I, ninth letter ignored
+  }
+  expect('eight letters inline', nameCell, 1, 2, 3, 4, 5, 6, 7, 8);
+  typeKey(0, 1);
+  expect('confirmed', address('mode'), 8);
+  expect('stored name', address('scores', 36), 1, 2, 3, 4, 5, 6, 7, 8);
+  set(address('wHudScore'), 0x98, 0x99, 1);
+  call('rank_score', 'draw_board');
+  expect('five digit leader', hex(0x400 + 40 * 7 + 17), ...Buffer.from('19998'));
+  expect('name follows score on redraw', hex(0x400 + 40 * 11 + 7), 1, 2, 3, 4, 5, 6, 7, 8);
+  call('begin_name');
+  const digits = [[4, 3], [7, 0], [7, 3], [1, 0], [1, 3], [2, 0], [2, 3], [3, 0], [3, 3], [4, 0]];
+  const firstName = hex(0x400 + 40 * 7 + 7);
+  for (const [digit, key] of digits.entries()) {
+    typeKey(...key);
+    expect('name accepts ' + digit, firstName, 0x30 + digit);
+    typeKey(0, 0);
+  }
+  typeKey(2, 4); // C
+  for (const digit of '6413511') {
+    call('name_tick'); // Release between presses, including consecutive ones.
+    typeKey(...digits[digit]);
+  }
+  typeKey(...digits[9]);
+  typeKey(0, 1);
+  expect('eight-character name after confirmation', firstName, 3, ...Buffer.from('6413511'));
+  expect('stored alphanumeric name', address('scores', 3), 3, ...Buffer.from('6413511'));
+  set(address('mode'), 0);
+  set(address('textTimer'), 0, 0);
   // Row eight crosses a page boundary when looking up the original colours.
   const offset = 8 * 40 + 2;
   const colours = hex(0xd800 + offset);

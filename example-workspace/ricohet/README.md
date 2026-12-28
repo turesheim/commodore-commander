@@ -26,11 +26,11 @@ build tasks and launches live in that folder’s `.theia` directory.
 
 ## Run the demo
 
-After the title image, the automatic paddle plays the intro for 30 seconds,
-then each level for 30 seconds with another 30 seconds of intro between levels.
-The intro uses three balls. Each level starts with one ball at the same
-drop point as in a normal game. The sequence repeats after level ten. Press fire during any demonstration
-to start a new game on level one.
+After the title image, the automatic paddle plays the intro for 20 seconds
+and a level for 20 seconds. The top ten scores appear for eight seconds
+before the intro returns. The intro uses three balls. Each level starts with
+one ball at the normal drop point. The sequence wraps after level ten.
+Press fire during the intro, a level demo or the leaderboard to start a game.
 
 1. Open [ricochet.asm](ricochet.asm). In **Run and Debug**, choose **Ricochet!**. Press **Ctrl+F5** to run or **F5** to debug. Both build first.
 2. Let the bitmap title run for about five seconds. Three animated balls
@@ -64,6 +64,15 @@ for the rest of the game.
 After the last life, *Gravity* plays once. The playfield then shows the raw
 score, difficulty modifier and a counter that starts at zero. Only the final
 total can set a high score. Extra lives still use the points earned during play.
+
+## High scores
+
+If your adjusted score makes the top ten, type **1–8 letters or digits** on the
+highlighted row. Use **DEL** to erase the last letter and **Return** to
+confirm. Earlier entries win ties. Zero scores do not qualify.
+
+The leaderboard stays in C64 RAM across games and level loads. Reloading
+the game clears it.
 
 ## Run from disk
 

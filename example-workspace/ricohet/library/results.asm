@@ -6,7 +6,7 @@ pointsLeft: .word 0
 pointsSpent: .byte 2,1,1
 pointsEarned: .byte 1,1,2
 tallyBatch: .byte 0
-newHighScore: .byte 0
+cueFrames: .word 0
 
 resultsHeading: .text "score modifier"
 rawLabel:       .text "score"
@@ -34,8 +34,13 @@ begin_tally:
     sta SPENA
     lda #0
     sta $d418                   // Stop Gravity after its last beat
-    sta newHighScore
+    sta cueFrames
+    sta cueFrames+1
     sta BallCount
+    jsr clear_playfield
+    jmp draw_results
+
+clear_playfield:
     ldx #23
 !clear:
     lda #32
@@ -44,6 +49,9 @@ begin_tally:
     }
     dex
     bpl !clear-
+    rts
+
+draw_results:
     result_line(5, 6, resultsHeading, 14, 7)
     result_line(9, 6, rawLabel, 5, 15)
     result_line(15, 6, finalLabel, 5, 1)
@@ -82,22 +90,40 @@ modifierOffsets: .byte 0,14,28
 result_tick:
     lda mode
     cmp #MODE_TALLY
-    beq count_points
-    lda newHighScore
-    beq !hold+
+    bne !cue+
+    jmp count_points
+!cue:
+    lda cueFrames
+    ora cueFrames+1
+    beq !check+
     jsr Score.play
-!hold:
-    lda textTimer
+    lda cueFrames
     bne !+
-    dec textTimer+1
+    dec cueFrames+1
 !:
-    dec textTimer
-    lda textTimer
-    ora textTimer+1
+    dec cueFrames
+    lda cueFrames
+    ora cueFrames+1
+    bne !check+
+    sta $d418
+!check:
+    lda mode
+    cmp #MODE_NAME
+    bne !hold+
+    jmp name_tick
+!hold:
+    dec textTimer              // Both result holds are 150 frames
+    bne !done+
+    cmp #MODE_CONFIRMED
     beq !intro+
-    rts
+    lda entryRank
+    cmp #NoPlace
+    beq !intro+
+    jmp begin_name
 !intro:
     jmp start_intro_sequence
+!done:
+    rts
 
 count_points:
     ldx difficulty
@@ -145,26 +171,15 @@ draw_tally:
     lda #MODE_RESULT
     sta mode
     set_text_timer(TEXT_TIMER)
-    ldx #2
-!compare:
-    lda wHudScore,x
-    cmp wHudHiScore,x
-    bcc !done+
-    bne !record+
-    dex
-    bpl !compare-
-!done:
-    rts
-!record:
-    ldx #2
-!copy:
-    lda wHudScore,x
-    sta wHudHiScore,x
-    dex
-    bpl !copy-
-    jsr gameUpdateHighScore
+    jsr rank_score
+    lda entryRank
+    bne !done+
     result_line(19, 8, high_score_text, 9, 7)
-    inc newHighScore
-    set_text_timer(HIGH_SCORE_FRAMES)
+    lda #<HIGH_SCORE_FRAMES
+    sta cueFrames
+    lda #>HIGH_SCORE_FRAMES
+    sta cueFrames+1
     lda #MUSIC_HIGH_SCORE
     jmp Score.init
+!done:
+    rts
