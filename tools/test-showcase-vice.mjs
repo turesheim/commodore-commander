@@ -95,7 +95,10 @@ function diskTurnaround() {
 function intro() {
   // Keep this continuous timing benchmark on a single screen. Test real dwell times separately.
   const log = monitor(['delete 1', '> ' + address('demoFramesLeft') + ' ff ff',
-    'trace exec ' + address('music_tick'), 'trace store d002 d007', 'x'], 50000000);
+    'trace exec ' + address('music_tick'), 'trace store d002 d007', 'trace store d015', 'x'], 50000000);
+  const masks = Array.from(log.matchAll(/Trace store d015.*\r?\n.*?A:(\w+)/gi), m => parseInt(m[1], 16));
+  assert.ok(masks.includes(0xff), 'Expected a full flame trail during the three-ball intro');
+  assert.ok(masks.every(mask => (mask & 15) === 15), 'Trail hid an intro ball or paddle');
   const ticks = Array.from(log.matchAll(/Trace  exec .*\r?\n\.C:.*JSR.*? (\d+)\s*$/gm), m => Number(m[1]));
   const writes = Array.from(log.matchAll(/Trace store d00(\d).*\r?\n.*?A:(\w+).*? (\d+)\s*$/gm),
     m => ({ reg: Number(m[1]), value: parseInt(m[2], 16), cycle: Number(m[3]) }));
@@ -196,6 +199,7 @@ function demoSequence() {
       if (i > 2) commands.push('> ' + address('demoFramesLeft') + ' 01 00');
     }
     if (i) commands.push('x');
+    if (i === 1) commands.push('trace store d002');
     if (sequence.indexOf(sequence[i]) === i) {
       commands.push('bsave "level' + sequence[i] + '" 0 1400 1bd2');
     }
@@ -242,6 +246,9 @@ function demoSequence() {
   assert.equal(frames(intro) - 1, 1000);
   assert.equal(frames(guide), 500);
   assert.equal(frames(level), 1000);
+  const ballX = Array.from(level.matchAll(/Trace store d002.*\r?\n.*?A:(\w+)/gi), m => parseInt(m[1], 16));
+  assert.ok(ballX.length >= 999, 'Incomplete level demo trace');
+  assert.ok(new Set(ballX.slice(-500)).size > 12, 'First level demo stuck bouncing vertically');
   assert.equal(frames(leaderboard), 400);
   assert.deepEqual(values('demoPage'), sequence.slice(1).map(level => level ? 1 : 2));
   assert.equal((log.match(/>C:047f  08 09 07 08\s+20 13 03 0f/gi) ?? []).length, 11);
@@ -387,6 +394,68 @@ function physics() {
     checks.push({ label, addr, expected: bytes.map(n => n & 255) });
   }
   const first = address('SpriteMem', 8);
+  // Reproduce three intro contacts, then overlap their trails to check
+  // that the four shared sprites follow independent paths.
+  set(address('mode'), 1);
+  set(address('CurrentLevel'), 0);
+  set(address('BallCount'), 3);
+  set(address('demoReturns'), 3);
+  ball(0, 100);
+  for (const i of [1, 2, 3, 1]) {
+    set(address('SpriteIndex'), i);
+    history(i, 104, 224);
+    ball(i, 104, 228, 0, 64, 0, 0, 0);
+    call('check_paddle_collision');
+    expect('demo return strength for ball ' + i, address('SpriteMem', i * 8 + 3), i === 3 ? -76 : -60);
+  }
+  expect('only third contact ignites', address('trailCount'), 0, 0, 1);
+  for (const i of [1, 2]) {
+    set(address('SpriteIndex'), i);
+    call('start_trail');
+  }
+  for (let tick = 0; tick < 3; tick++) {
+    for (let i = 1; i <= 3; i++) ball(i, 40 * i + tick * (i - 2), 220 - tick * 5);
+    call('publish_blasts', 'publish_trail');
+  }
+  expect('one flame per ball before extra embers', 'd008', 39, 215, 80, 215, 121, 215, 40, 220);
+  expect('three flames and one flare', '07fc', 157, 157, 157, 158);
+  call('trail_ball_lost');
+  expect('intro loss only clears its own trail', address('trailCount'), 4, 0, 4);
+  // A level preview has one ball. Its automatic serve does not count.
+  set(address('CurrentLevel'), 1);
+  set(address('SpriteIndex'), 1);
+  call('reset_level_ball');
+  ball(0, 100);
+  ball(1, 104, 227, 0, 0, 0, 0, 2);
+  call('check_paddle_collision');
+  expect('demo serve leaves countdown intact', address('demoReturns'), 3);
+  expect('demo serve has no flame', address('trailCount'), 0);
+  for (const speed of [-60, -60, -76]) {
+    history(1, 104, 224);
+    ball(1, 104, 228, 0, 64, 0, 0, 0);
+    call('check_paddle_collision');
+    expect('level demo return strength', address('SpriteMem', 11), speed);
+  }
+  call('publish_blasts', 'publish_trail', 'move_vertically', 'publish_blasts', 'publish_trail');
+  expect('level demo lights the first flame beside the ball and paddle', 'd015', 0x13);
+  expect('level demo trail begins at contact', 'd008', 104, 227);
+  // At either limit, clamping a wide paddle under the ball used to
+  // produce a centre hit on both alternating aim directions.
+  call('paddle_enable_wide_silent');
+  for (const [x, paddle, vx] of [[194, 174, 32], [38, 34, -32]]) {
+    for (const toggle of [0, 1]) {
+      set(address('demoInputToggle'), toggle);
+      history(1, x, 224);
+      ball(1, x, 228, 0, 64, 0, 0, 0);
+      call('demo_input_continue', 'check_paddle_collision');
+      expect('wide demo paddle aims away from centre', address('SpriteMem'), paddle);
+      expect('wide demo paddle returns at an angle', address('SpriteMem', 10), vx);
+    }
+  }
+  call('paddle_disable_wide_silent');
+  set(address('CurrentLevel'), 0);
+  set('d015', 15);
+  call('reset_trails', 'publish_blasts');
   set(address('mode'), 0);
   set(address('SpriteIndex'), 1);
   set(address('BallCount'), 2);
@@ -495,6 +564,7 @@ function physics() {
   set(address('bFireButtonPressed'), 1);
   call('check_paddle_collision');
   expect('resting ball relaunch', first, 104, contactY, -16, -108);
+  expect('normal returns and serves leave no trail', address('trailCount'), 0, 0, 0);
   set(address('bFireButtonPressed'), 0);
   history(1, 104, 228);
   ball(1, 104, 232, 0, 64);
@@ -562,6 +632,38 @@ function physics() {
   set(address('bFireButtonPressed'), 1);
   call('measure_paddle_motion', 'check_paddle_collision');
   expect('powered hit on wide paddle', first, 112, contactY, -16, -112);
+  const trail = [...twinkle, 'publish_trail'];
+  call(...trail);
+  expect('no flame ahead of the ball at impact', 'd015', 7);
+  for (const [x, y] of [[109, 220], [106, 213], [103, 206], [106, 199]]) {
+    ball(1, x, y);
+    call(...trail);
+  }
+  expect('power shot uses four spare sprites', 'd015', 0xf7);
+  expect('trail follows the preceding diagonal', 'd008', 103, 206, 106, 213, 109, 220, 112, 227);
+  expect('trail narrows from flame to embers', '07fc', 157, 158, 159, 159);
+  expect('trail cools from yellow to red', 'd02b', 7, 8, 8, 2);
+  ball(1, 109, 192);
+  call(...trail);
+  expect('trail bends after direction change', 'd008', 106, 199, 103, 206, 106, 213);
+  set(address('sparkleTicks'), 1);
+  ball(1, 112, 185);
+  call(...trail);
+  expect('pickup glints take precedence over fire', 'd01c', 0x0e);
+  ball(1, 115, 178);
+  call(...trail);
+  expect('trail keeps tracking behind glints', 'd008', 112, 185, 109, 192);
+  expect('trail tapers to two sprites', 'd015', 0x37);
+  ball(1, 118, 170);
+  call(...trail);
+  expect('last ember', 'd015', 0x17);
+  ball(1, 121, 162);
+  call(...trail);
+  expect('trail ends one third up the field', 'd015', 7);
+  expect('trail disarmed', address('trailCount'), 0, 0, 0);
+  ball(1, 121, 190, 0, 32);
+  call('start_trail', ...trail);
+  expect('downward rebound stops trail', address('trailCount'), 0, 0, 0);
   ball(2, 110, 120, 16, -32, 0, 0, 4, 6);
   set(address('fracX', 16), 12, 7);
   call('ball_lost');

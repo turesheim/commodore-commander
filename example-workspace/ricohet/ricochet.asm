@@ -171,6 +171,7 @@ well_done_text:
 #import "library/libSprite.asm"
 #import "library/dynamite.asm"
 #import "library/sparkle.asm"
+#import "library/trail.asm"
 #import "library/libInput.asm"
 #import "library/libScreen.asm"
 #import "library/difficulty.asm"
@@ -548,8 +549,7 @@ start_game:
 
  - Determine which ball is lowest (having the highest YL value)
  - Use that ball's x-position to determine paddle position
- - Use the Y position of the selected ball to determine whether to toggle the
-   paddle offset to get a bit of an angle.
+ - Alternate off-centre hits, allowing for the paddle width and side walls.
 *******************************************************************************/
 demo_input:
     lda CurrentLevel
@@ -607,26 +607,34 @@ demo_input_continue:
     !:
     }
 !tracked:
+demo_aim_paddle:
+    // Find the paddle X for a centre hit, then aim eight pixels to
+    // either side. Clamping the wrong side can give a vertical return
+    // indefinitely, especially after picking up the wide paddle.
     lda SpriteMem + xl,y
-    sta SpriteMem
-    lda demoInputToggle
-    beq demo_input_right
-
-    demo_input_left:
-        sec
-        lda SpriteMem
-        sbc #PaddleAngleDemo
-        sta SpriteMem
-        jsr handle_paddle_bounds
-        rts
-
-    demo_input_right:
-        clc
-        lda SpriteMem
-        adc #PaddleAngleDemo
-        sta SpriteMem
-        jsr handle_paddle_bounds
-        rts
+    clc
+    adc #BallCenterOffset
+    sec
+    sbc paddleCenterCurrent
+    cmp #PaddleLeftBounds+PaddleAngleDemo
+    bcc !right+
+    clc
+    adc #PaddleAngleDemo
+    cmp paddleRightBoundCurrent
+    bcc !choose+
+    bne !left+
+!choose:
+    ldx demoInputToggle
+    beq !apply+
+!left:
+    sec
+    sbc #2*PaddleAngleDemo
+    jmp handle_paddle_bounds
+!right:
+    clc
+    adc #PaddleAngleDemo
+!apply:
+    jmp handle_paddle_bounds
 
 decide_on_input:
     // Reset the fire button flag
@@ -882,6 +890,7 @@ paddle_color_apply:
     lda SpriteMem+yl
     sta SP0Y
     jsr publish_sparkles
+    jsr publish_trail
     lda #1
     sta SpriteIndex
 animation_loop:
@@ -1008,7 +1017,12 @@ titleScreenBinaryBackgroundColor:
 // The space above the sprite tables ends at the VIC-II character set.
 * = physicsStart "Ball physics"
 #import "library/physics.asm"
-.if (* > $2800) .error "Ball physics overlaps character set"
+.if (* > $2740) .error "Ball physics overlaps trail sprites"
+
+* = $2740 "Power shot trail"
+trailStart:
+    CCSprite("graphics/trail.sprite")
+.if (* - trailStart != 3 * 64) .error "Expected three trail sprites"
 
 // The first directory entry boots the game. Each level loads at the same address.
 .disk [filename="ricochet.d64", name="RICOCHET!", id="cc 2a"] {

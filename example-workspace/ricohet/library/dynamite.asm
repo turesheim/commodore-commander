@@ -20,7 +20,7 @@ blastDX: .byte 0, -2,2,0,0, -2,2,-2,2, -4,4,0,0
 blastDY: .byte 0, 0,0,-1,1, -1,-1,1,1, 0,0,-2,2
 
 reset_blasts:
-    lda #0
+    jsr reset_trails
     sta blastHead
     sta blastTail
     sta blastStep
