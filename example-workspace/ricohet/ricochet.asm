@@ -1037,7 +1037,7 @@ level2_chars:
 .modify CCPack() {
 !raw:
     CCScreen("graphics/dig-dug.screen")
-    level_data(!raw-, 67, 116, 79)
+    level_data(!raw-, 69, 116, 79)
 }
 .if (* >= LevelBuffer) .error "Packed screen exceeds the disk buffer"
 

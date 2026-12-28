@@ -132,7 +132,7 @@ function intro() {
 function verifyLevelBuffers(cwd) {
   const screens = [
     ['intro', 5, 116, 103, 128], ['breakout', 55, 116, 79],
-    ['dig-dug', 67, 116, 79], ['flowers', 48, 116, 87],
+    ['dig-dug', 69, 116, 79], ['flowers', 48, 116, 87],
     ['pac-man', 101, 116, 79], ['three-balls', 55, 116, 79],
     ['invaders', 84, 20, 71, 128], ['ladybug', 81, 20, 87],
     ['block-drop', 56, 20, 71], ['sky-girders', 50, 20, 71], ['star-swarm', 84, 20, 71]
@@ -348,7 +348,7 @@ function gameplay() {
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
   }
   assert.deepEqual(values(address('CurrentLevel')), transitions);
-  assert.deepEqual(values(address('BrickCount')), [67, 48, 101, 55, 84, 81, 56, 50, 84, 55, 67]);
+  assert.deepEqual(values(address('BrickCount')), [69, 48, 101, 55, 84, 81, 56, 50, 84, 55, 69]);
   assert.deepEqual(values(address('StartingXPosition')), [116]);
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
   assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 3, 1, 2, 5, 3, 3, 4, 1]);
