@@ -14,6 +14,7 @@ load_power_guide:
     resident_screen(guide_chars, guide_end)
 
 load_level_screen:
+    jsr reset_blasts
     lda #0
     sta drillHits
     sta doubleHits

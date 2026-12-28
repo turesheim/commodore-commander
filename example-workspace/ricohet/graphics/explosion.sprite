@@ -1,0 +1,80 @@
+{
+  "format": "commodore-commander.sprite",
+  "version": 1,
+  "metadata": {
+    "machine": "c64"
+  },
+  "geometry": {
+    "width": 24,
+    "height": 21,
+    "multicolorWidth": 12,
+    "bytesPerRow": 3,
+    "dataBytes": 63,
+    "slotBytes": 64,
+    "bitOrder": "msb-left",
+    "byteOrder": "row-major",
+    "hardware": "vic-ii-sprite"
+  },
+  "colorMode": "multicolor",
+  "colors": {
+    "background": 0,
+    "foreground": 8,
+    "multicolor1": 1,
+    "multicolor2": 11
+  },
+  "data": "00000000000000000000000000000000000000000000200000100000980002560000980000100000200000000000000000000000000000000000000000000000",
+  "frames": [
+    {
+      "name": "Blast 1",
+      "durationMs": 20,
+      "data": "00000000000000000000000000000000000000000000200000100000980002560000980000100000200000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "Blast 2",
+      "durationMs": 20,
+      "data": "0000000000000000000000000000000080000082000862000256000255A829558002560000988002080008080000080000000000000000000000000000000000"
+    },
+    {
+      "name": "Blast 3",
+      "durationMs": 20,
+      "data": "000000000000000000020000020080028200224A080A66A0025580095560A9556A0955600255800A66A022860802020008020000020000000000000000000000"
+    },
+    {
+      "name": "Blast 4",
+      "durationMs": 20,
+      "data": "0000000000000800000000800200800282808A6988295560255568255558A5555A2555600955682955680A69A022828802008008008000002000000000000000"
+    },
+    {
+      "name": "Blast 5",
+      "durationMs": 20,
+      "data": "000000000080080000000280028A800AA9A0296968255568A55568A5555A25555A295558A955682955A80A66A00AAA8002028020008000000000002000000000"
+    },
+    {
+      "name": "Blast 6",
+      "durationMs": 20,
+      "data": "000000030000000080000E000A0A803AAAAC2A6968A5696CE5826B2A00AA280028AA00A6E5825A29695B3AAAA80ABAB00E02800200C00C000000000000000000"
+    },
+    {
+      "name": "Blast 7",
+      "durationMs": 20,
+      "data": "0000000000000003000F02803ACEB00ABAA03AC3ACE8002C2C003A30000BE0000CE8002C2C003A3AC3AC0ABEB00EBA800303B00C008000003000000000000000"
+    },
+    {
+      "name": "Blast 8",
+      "durationMs": 20,
+      "data": "0000000003000C00000302C00E03C03C00300C000C200000C0000C0000000000000C00033000080000300B00C00C0F8000C0C000000003000000000000000000"
+    }
+  ],
+  "animation": {
+    "playback": "loop",
+    "defaultFrameDurationMs": 20
+  },
+  "target": {
+    "spriteDataAddress": 2112,
+    "spritePointerIndex": 4,
+    "screenAddress": 1024,
+    "vicBank": 0,
+    "c128VicMode": "c64-compatible",
+    "c64dtvExtendedPalette": false
+  }
+}

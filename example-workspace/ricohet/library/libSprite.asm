@@ -470,6 +470,7 @@ ball_lost_primary:
     jmp reset_game_not_finished
 !:
 
+    jsr reset_blasts
     lda #MODE_END
     sta mode
     LIBSCREEN_TIMED_TEXT(game_over_text)
@@ -877,6 +878,10 @@ rts
         jsr spawn_extra_ball
         jmp bounce_on_brick
 
+    dynamite_brick:
+        jsr ignite_dynamite
+        jmp bounce_on_brick
+
     // Power-up: Expand the paddle
     expand_paddle_brick:
         jsr clear_brick
@@ -944,6 +949,8 @@ rts
         and #$fe
         cmp #$82
         beq extra_ball_brick
+        cmp #$84
+        beq dynamite_brick
         cmp #$86
         beq expand_paddle_brick
         cmp #$8a

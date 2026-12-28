@@ -16,7 +16,13 @@ The whole brick brightens from dark green, dark blue, dark grey or brown
 through light green, light blue, light grey or orange to white. It fades
 back through the same middle colour.
 
-All ten levels include two more bonuses. Hit the chevrons to **drill** through
+Hit **Dynamite** (screen codes `$84/$85`) in the centre of Three Balls to
+blow up breakable bricks within two brick positions. The blast spreads to
+four neighbours, four diagonals and four outer tips. Each brick scores once.
+Walls and speed pads survive. A bonus destroyed by the blast scores points
+without activating its effect. Keep playing while the explosions run.
+
+Hit **Drill** to pass through
 the next three ordinary bricks without bouncing. Hit the **×2** brick
 to double the points for the next eight bricks. All balls share both bonuses.
 You can combine them, and both reset when the next level loads.
@@ -152,6 +158,7 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
+| [explosion.sprite](graphics/explosion.sprite) | Eight frames | Dynamite blasts on sprites 4–7 |
 | [ball.sprite](graphics/ball.sprite) | All frames | Twelve multicolour animation frames |
 
 The Itema logo uses a 9 × 3 character block in the sidebar on every screen.

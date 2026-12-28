@@ -168,6 +168,7 @@ well_done_text:
 *******************************************************************************/
 #import "library/audio.asm"
 #import "library/libSprite.asm"
+#import "library/dynamite.asm"
 #import "library/libInput.asm"
 #import "library/libScreen.asm"
 #import "library/difficulty.asm"
@@ -245,7 +246,7 @@ initialize:
     lda #DemoSpriteMask
     sta SPENA
 
-    lda #%00111110              // Specify multicolor for the ball sprites
+    lda #%11111110              // Multicolour balls and explosions
     sta SPMC
     lda #$01                    // Color light gray
     sta SPMC0                   // Set shared multicolor #1
@@ -253,6 +254,7 @@ initialize:
     sta SPMC1                   // Set shared multicolor #2
 
     lda #$00                    // Disable xpand-y
+    sta MSIGX                   // All sprites stay within the first 256 pixels
     sta SPRYEXP
 
     lda #%00000001              // Expand horizontally for wider paddle
@@ -774,6 +776,7 @@ irq_audio_done:
     lda demoPage
     bne !input+
     jsr publish_ball_positions
+    jsr publish_blasts
 !input:
     lda SpriteMem
     sta previousPaddleX
@@ -923,6 +926,7 @@ animation_loop:
         bne !+
         jsr check_ball_collisions
     !:
+    jsr blast_tick
     jsr pulse_pickups
 irq_animation_end:
         // IRQ entry already acknowledged this frame. Keep any tick pending after a level change.
@@ -947,9 +951,8 @@ guide_chars:
     level_data(!raw-, 0, 0, 0)
 }
 guide_end:
-.if (* > TITLE_SCREEN_ADDR) .error "Power-up guide overlaps title screen"
 
-*=$0900 "Level Data - Intro"
+* = * "Level Data - Intro"
 level0_chars:
 .modify CCPack() {
 !raw:
@@ -957,7 +960,15 @@ level0_chars:
     level_data(!raw-, 5, 116, 103)
 }
 level0_end:
-.if (* > PackedLevel || LevelBuffer + LevelBytes > $1c00) .error "Level buffer overlaps graphics"
+.if (* > TITLE_SCREEN_ADDR) .error "Intro screens overlap title screen"
+.if (LevelBuffer + LevelBytes > $1c00) .error "Level buffer overlaps graphics"
+
+// VIC bank zero, directly after the BASIC stub and below the disk buffer.
+*=$0840 "Dynamite explosions"
+explosionStart:
+    CCSprite("graphics/explosion.sprite")
+.if (* - explosionStart != 8 * 64) .error "Expected eight explosion frames"
+.if (* > PackedLevel) .error "Explosion sprites overlap disk buffer"
 
 /*******************************************************************************
  INTRO KOALA DATA

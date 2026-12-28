@@ -138,20 +138,23 @@ function verifyLevelBuffers(cwd) {
     ['block-drop', 56, 20, 71], ['sky-girders', 50, 20, 71], ['star-swarm', 84, 20, 71]
   ];
   let introPanel;
+  const pickups = new Set();
   screens.forEach(([name, bricks, x, y, mask = 0], i) => {
     const { cells } = JSON.parse(readFileSync('example-workspace/ricohet/graphics/' + name + '.screen', 'utf8'));
     const panel = cells.filter((_, index) => index >= 10 * 40 && index % 40 >= 25);
     if (i === 0) introPanel = panel;
     if (i > 0) {
       assert.deepEqual(panel, introPanel, name + ' changed the Itema panel');
-      const field = cells.filter((_, index) => index % 40 < 25);
-      for (const code of [0x8c, 0x8e]) {
-        assert.ok(field.some(cell => cell.character === code), name + ' missing pickup ' + hex(code, 2));
+      for (const [index, cell] of cells.entries()) {
+        if (index % 40 >= 24 || index % 2 || ![0x82, 0x84, 0x86, 0x8a, 0x8c, 0x8e].includes(cell.character)) continue;
+        assert.equal(cells[index + 1].character, cell.character + 1, name + ' incomplete pickup at ' + index);
+        pickups.add(cell.character);
       }
     }
     const expected = Buffer.from([...cells.map(c => c.character), ...cells.map(c => c.color | mask), bricks, x, y]);
     assert.deepEqual(readFileSync(path.join(cwd, 'level' + i)), expected, 'Unpacked ' + name);
   });
+  assert.deepEqual([...pickups].sort(), [0x82, 0x84, 0x86, 0x8a, 0x8c, 0x8e]);
   console.log('All eleven unpacked screens match the source cells, colour masks and level metadata');
 }
 
@@ -168,7 +171,7 @@ function guideFire() {
     const colours = readFileSync(path.join(cwd, 'colours')).map(value => value & 15);
     assert.deepEqual(screen, Buffer.from(cells.map(cell => cell.character)));
     assert.deepEqual(colours, Buffer.from(cells.map(cell => cell.color)));
-    for (const icon of [0x82, 0x86, 0x8a, 0x8c, 0x8e, 0xe0, 0xe2]) {
+    for (const icon of [0x82, 0x84, 0x86, 0x8a, 0x8c, 0x8e, 0xe0, 0xe2]) {
       assert.ok(screen.includes(Buffer.from([icon, icon + 1])), 'Missing power-up glyphs ' + hex(icon, 2));
     }
   });
@@ -539,6 +542,56 @@ function physics() {
   expect('eight doubled hits and three singles', address('wHudScore'), 0x19, 0);
   expect('only one brick consumed per hit', address('BrickCount'), 9);
 
+  // A solid 5x5 patch. Only the thirteen centres inside radius two are hit.
+  const brick = (dx, dy) => hex(0x54a + 2 * dx + 40 * dy);
+  for (let dy = -2; dy <= 2; dy++) {
+    set(brick(-2, dy), ...Array(5).fill([0x80, 0x81]).flat());
+  }
+  set(address('BrickCount'), 25);
+  set(address('wHudScore'), 0, 0);
+  set(address('doubleHits'), 8);
+  set(address('textTimer'), 0, 0);
+  set('d015', 15);
+  hit(0x84);
+  expect('dynamite reflects the ball', first, 86, 111, -64, 16);
+  call('blast_tick');
+  const wave = () => call(...Array(8).fill(['publish_blasts', 'blast_tick']).flat());
+  wave();
+  call('publish_blasts');
+  expect('four simultaneous blasts with all ball sprites enabled', 'd015', 255);
+  expect('centred on the four adjacent bricks', 'd008', 84, 108, 116, 108, 100, 100, 100, 116);
+  expect('first explosion frame', '07fc', 33, 33, 33, 33);
+  call('blast_tick', ...Array(7).fill(['publish_blasts', 'blast_tick']).flat());
+  expect('last explosion frame', '07fc', 40, 40, 40, 40);
+  wave();
+  wave();
+  call('publish_blasts');
+  expect('explosions release only their own sprites', 'd015', 15);
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const destroyed = dx * dx + dy * dy <= 4;
+      expect('blast radius ' + dx + ',' + dy, brick(dx, dy), ...(destroyed ? [32, 32] : [128, 129]));
+    }
+  }
+  expect('thirteen bricks including dynamite', address('BrickCount'), 12);
+  expect('eight doubled and five single points', address('wHudScore'), 0x21, 0);
+  commands.push('fill 0400 07e7 20');
+  set(brick(-1, 0), 0xf0, 0xf1);
+  set(brick(1, 0), 0xe2, 0xe2);
+  set(brick(0, -1), 0x82, 0x83);
+  set(address('BrickCount'), 2);
+  hit(0x84);
+  call('blast_tick');
+  wave();
+  expect('wall survives', brick(-1, 0), 0xf0, 0xf1);
+  expect('speed pad survives', brick(1, 0), 0xe2, 0xe2);
+  expect('bonus destroyed without spawning a ball', address('BallCount'), 1);
+  expect('last brick completes level', address('BrickCount'), 0);
+  expect('level completion pending', address('LevelCompletePending'), 1);
+  call('reset_blasts');
+  set(address('LevelCompletePending'), 0);
+  set('d015', 3);
+
   for (const [level, travel, gravity] of [[0, 3, 3], [1, 4, 4], [2, 5, 5]]) {
     set(address('difficulty'), level);
     set(address('gravityPhase'), 0);
@@ -755,10 +808,13 @@ function physics() {
       call('pulse_pickups');
     }
   }
+  set(hex(0x400 + offset), 0x84, 0x85);
+  pass();
+  expect('both dynamite halves pulse', colours, 15, 15);
   set(hex(0x400 + offset), 32, 32);
   set(colours, 2, 3);
   pass();
-  expect('collected brick stops flashing', colours, 2, 3, 13, 13);
+  expect('collected brick stops flashing', colours, 2, 3, 1, 1);
   set(hex(0x400 + offset), 0xe0, 0xe0, 0xe1, 0xe1, 0xe2, 0xe2, 0xe3, 0xe3, 0xf0, 0xf1);
   set(colours, ...original);
   set(address('CurrentLevel'), 0);
@@ -766,7 +822,7 @@ function physics() {
   expect('intro stays unchanged', colours, ...original);
   set(address('CurrentLevel'), 1);
   pass();
-  expect('speed pads pulse but walls stay unchanged', colours, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5);
+  expect('speed pads pulse but walls stay unchanged', colours, 15, 15, 13, 13, 14, 14, 8, 8, 5, 5);
   commands.push('quit');
   const log = monitor(commands, 15000000);
   const rows = [...log.matchAll(/^>C:([a-f0-9]+)  (.*)$/gim)];
@@ -792,12 +848,19 @@ function busyFrames() {
     'delete 1', 'break ' + address('irq_1'), 'x',
     '> ' + address('textTimer') + ' 01 00', 'x',
     'm ' + address('sidscore_selected_tune') + ' ' + address('sidscore_selected_tune'),
-    '> ' + address('difficulty') + ' 02', // Hard with three balls and all five pickups
-    'fill 0400 07e7 20', '> 04f2 82 83 86 87 8a 8b 8c 8d 8e 8f', '> d015 0f', '> ' + address('BallCount') + ' 03',
+    '> ' + address('difficulty') + ' 02', // Hard with three balls and all six pickups
+    'fill 0400 07e7 20', '> 04f2 82 83 86 87 8a 8b 8c 8d 8e 8f 84 85', '> d015 0f', '> ' + address('BallCount') + ' 03',
     'trace exec ' + begin, 'trace exec ' + end,
     'trace exec ' + address('sfx_play_brick_score'), 'trace store d002 d007'
   ];
   for (let i = 0; i < frames; i++) {
+    // Keep four explosion sprites on screen and force the costly neighbour
+    // wave alongside three direct hits every eighth frame.
+    if (i % 8 === 0) {
+      commands.push('> 0c00 0a', '> 0d00 04', '> ' + address('blastHead') + ' 00',
+        '> ' + address('blastTail') + ' 01', '> ' + address('blastStep') + ' 01',
+        '> 04a8 80 81', '> 04ac 80 81', '> 0482 80 81', '> 04d2 80 81');
+    }
     commands.push('> ' + address('BrickCount') + ' 10');
     for (let b = 0; b < 3; b++) {
       commands.push('> ' + hex(0x542 + 8 * b) + ' 80 81',
@@ -813,7 +876,8 @@ function busyFrames() {
   assert.ok(log.includes('>C:' + address('sidscore_selected_tune') + '  05'), 'Gameplay tune inactive');
   assert.equal(starts.length, frames);
   assert.equal(ends.length, frames);
-  assert.equal(log.split('>C:' + address('BrickCount') + '  0d').length - 1, frames, 'Expected three brick hits per frame');
+  assert.equal(log.split('>C:' + address('BrickCount') + '  0d').length - 1, frames * 7 / 8, 'Three direct hits');
+  assert.equal(log.split('>C:' + address('BrickCount') + '  09').length - 1, frames / 8, 'Three hits plus four blasts');
   assert.ok(ticks(address('sfx_play_brick_score')).length >= 2 * frames, 'Missing brick effects');
   const writes = Array.from(log.matchAll(/Trace store d00[2-7].*\r?\n.*? (\d+)\s*$/gm), m => Number(m[1]));
   assert.equal(writes.length, frames * 6);
