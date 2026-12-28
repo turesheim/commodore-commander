@@ -52,8 +52,10 @@ request nearest GL filtering for the active video chip. SDL fullscreen custom
 resolution is not used by the embedded view. The UI uses pixelated browser
 upscaling to fit the available view while keeping wide frames at native size
 instead of applying fractional downscaling.
-Frame emission is limited to a minimum interval of 16 ms to avoid flooding the
-frame transport during warp or over-rendering. `CommodoreViceEmbedServiceImpl`
+The sender budgets 16 ms per frame and carries at most 6 ms of unused time
+forward. For example, a 21 ms interval allows the next frame after 11 ms.
+This accommodates uneven audio pacing while limiting sustained warp traffic.
+Forced refreshes clear the credit. `CommodoreViceEmbedServiceImpl`
 opens the local frame socket, launches VICE with its port, parses the binary
 records from that socket, and publishes them to the browser over
 `/services/commodore-commander/vice-embed/frames` as binary WebSocket messages.

@@ -157,3 +157,45 @@ int main(void) {
     await rm(temp, { recursive: true, force: true });
   }
 });
+
+test('native pacing absorbs early PAL frames and bounds warp traffic', async () => {
+  const patch = await readFile(new URL('./vice-3.10.0-commodore-embed.patch', import.meta.url), 'utf8');
+  const source = patch.split(/\r?\n/).filter(line => line.startsWith('+')).map(line => line.slice(1)).join('\n');
+  const declarations = source.split('\n').filter(line =>
+    /^#define CC_EMBED_FRAME_(PERIOD|SLACK)_MS |^static uint32_t cc_embed_(last_frame_ticks|frame_credit) =/.test(line));
+  const limiter = source.match(/static int cc_embed_frame_due\([^]*?\n\}/)?.[0];
+  assert.ok(limiter);
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'cc-frame-pacing-'));
+  try {
+    await writeFile(path.join(temp, 'test.c'), `
+#include <stdint.h>
+#include <assert.h>
+${declarations.join('\n')}
+${limiter}
+int main(void) {
+    assert(cc_embed_frame_due(0, 1));
+    for (uint32_t t = 0; t < 4000; t += 40) {
+        assert(cc_embed_frame_due(t + 25, 0));
+        assert(cc_embed_frame_due(t + 40, 0));
+    }
+    assert(cc_embed_frame_due(5000, 0));
+    assert(!cc_embed_frame_due(5009, 0));
+    assert(cc_embed_frame_due(5010, 0));
+    assert(cc_embed_frame_due(5011, 1));
+    for (uint32_t dt = 1; dt <= 1600; dt++) {
+        assert(cc_embed_frame_due(5011 + dt, 0) == (dt % 16 == 0));
+    }
+    assert(cc_embed_frame_due(UINT32_MAX - 8, 1));
+    assert(!cc_embed_frame_due(6, 0));
+    assert(cc_embed_frame_due(7, 0));
+    return 0;
+}
+`);
+    const executable = path.join(temp, process.platform === 'win32' ? 'test.exe' : 'test');
+    execFileSync(process.platform === 'win32' ? 'gcc' : 'cc',
+      ['-std=c99', '-Wall', '-Werror', 'test.c', '-o', executable], { cwd: temp, timeout: 10000 });
+    execFileSync(executable, [], { timeout: 5000 });
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});

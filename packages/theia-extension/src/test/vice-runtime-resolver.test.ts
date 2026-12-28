@@ -88,7 +88,8 @@ test('patched VICE keeps refreshing hidden embedded SDL canvases', async () => {
     /sdl_canvas_is_visible\(canvas\) == 0 && !cc_embed_is_enabled\(\)/u
   );
   assert.match(patch, /CC_EMBED_BINARY_MAGIC "CCB1"/u);
-  assert.match(patch, /CC_EMBED_MIN_FRAME_INTERVAL_MS 16/u);
+  assert.match(patch, /CC_EMBED_FRAME_PERIOD_MS 16/u);
+  assert.match(patch, /CC_EMBED_FRAME_SLACK_MS 6/u);
   assert.match(patch, /CC_EMBED_FRAME_SOCKET_SEND_BUFFER_BYTES \(4 \* 1024 \* 1024\)/u);
   assert.match(patch, /CC_EMBED_FRAME_PORT_FLAG "-cc-frame-port"/u);
   assert.match(patch, /CC_EMBED_COMMAND_FD_FLAG "-cc-command-fd"/u);
@@ -107,7 +108,7 @@ test('patched VICE keeps refreshing hidden embedded SDL canvases', async () => {
   assert.match(patch, /cc_embed_skip_current_frame = 1;/u);
   assert.match(
     patch,
-    /!cc_embed_force_next_frame && cc_embed_frame_id > 0/u
+    /!cc_embed_frame_due\(now, cc_embed_force_next_frame \|\| cc_embed_frame_id == 0\)/u
   );
   assert.match(patch, /sdl_ui_activate\(\);/u);
   assert.match(

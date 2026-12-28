@@ -141,9 +141,9 @@ The current patch is intentionally narrow:
   native patch yet.
 - Frame output uses a binary `CCB1` header followed by complete SDL
   `rgba8888` bytes without downsampling or compression. The native patch limits
-  frame emission to a minimum interval of 16 ms, which is fast enough for 50 Hz
-  display while still avoiding unbounded frame traffic during warp or
-  over-rendering.
+  sustained output to one frame per 16 ms during warp or over-rendering.
+  A longer interval can grant up to 6 ms of credit for the next frame so
+  audio buffer timing does not cause unnecessary PAL frame drops.
 - The nonblocking socket sender owns at most one pending frame. Partial sends
   resume on SDL/input polls; newer frames are dropped until that record drains.
   Socket backpressure must not truncate a CCB1 record or block input handling.
