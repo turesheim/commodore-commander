@@ -138,7 +138,9 @@ export async function runKickAssemblerProgram(
     child.on('error', (error) => {
       options.onOutput?.(
         'stderr',
-        `Failed to start Kick Assembler: ${error.message}\n`
+        `Failed to start Kick Assembler using "${invocation.command}" in "${invocation.cwd}". ${error.message}\n` +
+        'Check the working directory and select a Java 21+ executable in commodoreCommander.tools.javaRuntime. ' +
+        'Check COMMODORE_COMMANDER_JAVA_RUNTIME and any javaRuntime override in the build task.\n'
       );
       settle({ succeeded: false });
     });

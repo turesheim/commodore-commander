@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,8 +8,25 @@ import { promisify } from 'node:util';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+export async function smokeTestViceProfiles(resourcesPath, timeoutMs, outputDir) {
+  const { COMMODORE_MACHINE_PROFILES } = await import('@commodore-commander/language-support');
+  for (const { id, vice } of COMMODORE_MACHINE_PROFILES) {
+    console.log(`Testing embedded ${id} (${vice.executable})`);
+    const data = path.join(resourcesPath, 'share', 'vice', vice.resourceDirectory);
+    if (!(await readdir(data)).length) {
+      throw new Error(`Missing machine data for ${id} in ${data}`);
+    }
+    await smokeTestVice(resourcesPath, timeoutMs, {
+      executable: vice.executable,
+      args: vice.defaultArgs,
+      outputPath: outputDir && path.join(outputDir, id === 'c64' ? 'vice-default.log' : `vice-${id}.log`)
+    });
+  }
+}
+
 export async function smokeTestVice(resourcesPath, timeoutMs = 15000, options = {}) {
-  const executable = path.join(resourcesPath, 'bin', process.platform === 'win32' ? 'x64sc.exe' : 'x64sc');
+  const name = options.executable ?? 'x64sc';
+  const executable = path.join(resourcesPath, 'bin', process.platform === 'win32' ? name + '.exe' : name);
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => name !== 'MSYSTEM' && !name.startsWith('DYLD_') && name !== 'LD_LIBRARY_PATH' && name !== 'LD_PRELOAD'));
   // Exercise early path discovery too; it precedes normal argv initialization.
@@ -62,7 +79,7 @@ export async function smokeTestVice(resourcesPath, timeoutMs = 15000, options = 
   try {
     const port = await transport.start();
     child = spawn(executable, [
-      '-default', '-cc-embed', '-cc-frame-port', String(port),
+      '-default', ...(options.args ?? []), '-cc-embed', '-cc-frame-port', String(port),
       '-cc-command-fd', process.platform === 'win32' ? '0' : '3',
       ...(options.soundDevice ? ['-sounddev', options.soundDevice] : [])
     ], {
@@ -105,10 +122,11 @@ export async function smokeTestVice(resourcesPath, timeoutMs = 15000, options = 
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!process.argv[2]) {
-    console.error('Usage: node tools/smoke-test-vice.mjs <runtime root containing bin and share/vice>');
+    console.error('Usage: node tools/smoke-test-vice.mjs <runtime root containing bin and share/vice> [--all-profiles]');
     process.exitCode = 1;
   } else {
-    smokeTestVice(path.resolve(process.argv[2])).catch(error => {
+    const check = process.argv[3] === '--all-profiles' ? smokeTestViceProfiles : smokeTestVice;
+    check(path.resolve(process.argv[2])).catch(error => {
       console.error(error.message);
       process.exitCode = 1;
     });

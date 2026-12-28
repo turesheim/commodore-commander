@@ -41,6 +41,20 @@ const program: KickAssemblerBuildProgram = {
   sidScoreModules: []
 };
 
+test('missing build Java identifies the command and how to override it', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'cc-missing-java-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const errors: string[] = [];
+  const result = await runKickAssemblerProgram({
+    ...program, workingDirectoryPath: root, outputDirectoryPath: root,
+    javaRuntime: path.join(root, 'missing-java')
+  }, { onOutput: (stream, text) => { if (stream === 'stderr') errors.push(text); } });
+  assert.equal(result.succeeded, false);
+  assert.match(errors.join(''), /missing-java/u);
+  assert.match(errors.join(''), /commodoreCommander\.tools\.javaRuntime/u);
+  assert.match(errors.join(''), /COMMODORE_COMMANDER_JAVA_RUNTIME/u);
+});
+
 test('KickAssembler builds without SIDScore modules keep the ordinary jar launch', () => {
   const invocation = createKickAssemblerProgramInvocation(program);
   assert.deepEqual(invocation.args.slice(0, 4), [

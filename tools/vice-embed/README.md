@@ -80,6 +80,9 @@ After building the shared runtime package, check startup and live frames:
 ```sh
 npm run build --workspace @commodore-commander/vice-runtime
 node tools/smoke-test-vice.mjs tools/vice-embed/dist/darwin-arm64/VICE.app/Contents/Resources
+# Check every default machine profile using its own arguments and resources.
+npm run build --workspace @commodore-commander/language-support
+node tools/smoke-test-vice.mjs tools/vice-embed/dist/darwin-arm64/VICE.app/Contents/Resources --all-profiles
 # Linux headless testing requires Xvfb:
 bash tools/run-with-xvfb.sh node tools/smoke-test-vice.mjs tools/vice-embed/dist/linux-x64
 ```

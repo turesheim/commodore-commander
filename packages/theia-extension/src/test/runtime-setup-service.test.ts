@@ -8,7 +8,7 @@ import type { RuntimeSetupCheck } from '../common/runtime-setup-service';
 import { RuntimeSetupServiceImpl } from '../node/runtime-setup-service-impl';
 
 class SetupService extends RuntimeSetupServiceImpl {
-  javaCommand?: string;
+  javaCommands: string[] = [];
   viceCommand?: string;
   embedded?: boolean;
   constructor(values: Record<string, string>, private readonly javaMajor = 21) {
@@ -19,9 +19,10 @@ class SetupService extends RuntimeSetupServiceImpl {
     } as unknown as PreferenceService });
   }
   protected override async probeJava(command: string) {
-    this.javaCommand = command;
+    this.javaCommands.push(command);
     if (command === 'missing-java') { throw new Error('ENOENT'); }
-    return { version: `${this.javaMajor}.0.1`, major: this.javaMajor };
+    const major = command === 'old-java' ? 17 : this.javaMajor;
+    return { version: `${major}.0.1`, major };
   }
   protected override async probeVice(command: string, embedded: boolean) {
     this.viceCommand = command;
@@ -72,12 +73,40 @@ test('runtime report uses the selected machine executable and scoped tool settin
     'commodoreCommander.VICE.launchMode': 'embedded'
   });
   const report = await service.check('file:///project');
-  assert.equal(service.javaCommand, '/Java With Spaces/bin/java');
+  assert.equal(service.javaCommands[0], '/Java With Spaces/bin/java');
   assert.equal(service.viceCommand, 'x128');
   assert.equal(service.embedded, true);
   assert.equal(report.machine, 'c128');
   assert.equal(report.launchMode, 'embedded');
   assert.equal(report.checks.every(check => check.state === 'ready'), true);
+});
+
+test('check build Java separately when the environment overrides the IDE preference', async t => {
+  const previous = process.env.COMMODORE_COMMANDER_JAVA_RUNTIME;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.COMMODORE_COMMANDER_JAVA_RUNTIME;
+    } else {
+      process.env.COMMODORE_COMMANDER_JAVA_RUNTIME = previous;
+    }
+  });
+  for (const command of ['missing-java', 'old-java', 'build-java', 'player-java']) {
+    process.env.COMMODORE_COMMANDER_JAVA_RUNTIME = command;
+    const service = new SetupService({ 'commodoreCommander.tools.javaRuntime': 'player-java' });
+    const { checks } = await service.check();
+    assert.equal(checks[0].state, 'ready');
+    if (command === 'player-java') {
+      assert.deepEqual(service.javaCommands, ['player-java']);
+      assert.equal(checks.length, 3);
+    } else {
+      assert.deepEqual(service.javaCommands, ['player-java', command]);
+      assert.equal(checks[3].state, command === 'build-java' ? 'ready' : 'error');
+      assert.match(checks[3].name, /Kick Assembler/u);
+      if (command !== 'build-java') {
+        assert.match(checks[3].detail, /COMMODORE_COMMANDER_JAVA_RUNTIME.*Java 21/u);
+      }
+    }
+  }
 });
 
 test('missing Java and invalid VICE paths produce independent actionable errors', async () => {

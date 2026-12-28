@@ -16,11 +16,34 @@ and `launch.json` can override the defaults checked here.
 | Linux x64 | Bundled patched VICE 3.10.0; Ubuntu 24.04 build/test baseline | Optional compatibility mode; configure stock VICE |
 | macOS Intel / other architectures | No nightly package currently provided | No release support claim yet |
 
-1.0 requires patched VICE with display streaming on all supported platforms.
-This table describes current packages, not a completed acceptance matrix.
-Minimum OS versions and clean-host support still need release verification.
-Machine profiles provide reference/configuration data; their presence in the
-selector does not mean every model has passed packaged acceptance tests.
+The 1.0 release requires patched VICE display and input on each supported
+platform. The current builds target the three architectures above. Windows
+Server 2022 and Ubuntu 24.04 are build environments. Minimum desktop OS
+versions and clean installations still need verification. There are no
+native packages for Windows ARM64, Linux ARM64, Intel Macs or 32-bit systems.
+
+### Machine profiles
+
+The package test starts the following profiles with their default arguments
+and checks for visible frames from the bundled emulator. C16 and Plus/4 share
+an executable and use different model arguments.
+
+| Active Machine | Executable | Resource directory |
+| --- | --- | --- |
+| C64 | `x64sc` | `C64` |
+| C128 | `x128` | `C128` |
+| VIC-20 | `xvic` | `VIC20` |
+| Plus/4 | `xplus4` | `PLUS4` |
+| C16 | `xplus4` | `PLUS4` |
+| PET | `xpet` | `PET` |
+| CBM-II | `xcbm2` | `CBM-II` |
+| CBM 5x0 | `xcbm5x0` | `CBM-II` |
+| C64DTV | `x64dtv` | `C64DTV` |
+
+On Windows the executable names end in `.exe`. The packaged IDE also tests
+C64 BASIC input and power cycling. Display startup alone leaves keyboard
+input on other profiles, model variants, debugging and physical audio
+unverified.
 
 ## Linux installation
 
@@ -50,8 +73,11 @@ With this setting empty, SIDScore uses `JAVA_HOME/bin/java` when `JAVA_HOME` is
 set, otherwise `java` on the application process's PATH. A desktop launch can
 have a different environment from a terminal.
 
-Kick Assembler build definitions may also specify `javaRuntime` and `javaArgs`;
-`COMMODORE_COMMANDER_JAVA_RUNTIME` can override build defaults. See
+If `COMMODORE_COMMANDER_JAVA_RUNTIME` selects a different executable for Kick
+Assembler, **Check Runtime Setup** shows a separate Java check for builds.
+Correct or unset that variable and restart the IDE if the build check fails.
+The report checks defaults. Individual build tasks and profiles can specify
+`javaRuntime` and `javaArgs`. See
 [Build Configuration](build-configuration.md).
 
 ## VICE
