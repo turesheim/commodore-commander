@@ -1085,12 +1085,12 @@ function physics() {
   expect('score and name move to tenth', address('scores', 99), 0x20, 0, 0, 9);
   const nameCell = hex(0x400 + 40 * 10 + 7);
   expect('inline name prompt', nameCell, ...Array(8).fill(45));
-  expect('only name sparkles enabled', 'd015', 0xf0);
+  expect('wait for the next raster tick', 'd015', 0);
   expect('board uses playfield coordinates', 'd010', 0);
   // Check the entire rising sweep, including the restart after two cycles.
   const sweep = [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6];
   for (let frame = 0; frame <= 16; frame++) {
-    if (frame) call('name_tick');
+    call('name_tick');
     const phases = [0, 8, 12, 4].map(offset => (frame + offset) % 16);
     expect('fourth place digits 2–5, tick ' + frame, 'd008',
       ...phases.flatMap((phase, i) => [152 + i * 8, 129 - phase]));
@@ -1132,7 +1132,7 @@ function physics() {
   call('rank_score', 'draw_board');
   expect('six digit leader', hex(0x400 + 40 * 7 + 16), ...scoreText(999998));
   expect('name follows score on redraw', hex(0x400 + 40 * 11 + 7), 1, 2, 3, 4, 5, 6, 7, 8);
-  call('begin_name');
+  call('begin_name', 'name_tick');
   expect('first place digits 2–5', 'd008', 152, 105, 160, 97, 168, 93, 176, 101);
   const digits = [[4, 3], [7, 0], [7, 3], [1, 0], [1, 3], [2, 0], [2, 3], [3, 0], [3, 3], [4, 0]];
   const firstName = hex(0x400 + 40 * 7 + 7);
@@ -1230,6 +1230,48 @@ function physics() {
   console.log(checks.length + ' physics checks passed');
 }
 
+// Compare the real IRQ paths, including the first visible frame after the
+// board redraw. Calling name_tick directly cannot detect a late sprite write.
+function scoreSparkles() {
+  const commands = ['delete 1', 'break ' + address('irq_1'), 'x', 'trace store 07fc'];
+  const set = (name, bytes) => commands.push('> ' + address(name) + ' ' + bytes);
+  function sample() {
+    commands.push('x', 'm d008 d010', 'm d015 d015', 'm 07fc 07ff', 'm d02b d02e');
+  }
+  set('mode', '00');
+  set('scoreSparkleTicks', '20');
+  set('textTimer', '50 00'); // Freeze the balls while the HUD animates.
+  for (let i = 0; i < 32; i++) sample();
+  set('mode', '06');
+  set('entryRank', '00');
+  set('scores', '56 34 12');
+  set('textTimer', '01 00');
+  commands.push('x', 'm d928 d92d'); // First-place digit colours, row 7, column 16.
+  for (let i = 0; i < 32; i++) sample();
+  commands.push('quit');
+  const log = monitor(commands, 6000000);
+  const rows = addr => Array.from(log.matchAll(new RegExp('>C:' + addr + '  (.*)', 'gi')),
+    m => m[1].split(/ {3,}/)[0].trim().split(/\s+/).map(byte => parseInt(byte, 16)));
+  const lines = Array.from(log.matchAll(/Trace store 07fc\)\s+(\d+)/gi), m => Number(m[1]));
+  assert.equal(lines.length, 64);
+  assert.ok(Math.max(...lines) < 73, 'Late sparkle pointer on raster line ' + Math.max(...lines));
+  assert.deepEqual(rows('d928')[0].map(byte => byte & 15), Array(6).fill(1));
+  for (const addr of ['07fc', 'd02b']) {
+    const data = rows(addr);
+    assert.equal(data.length, 64);
+    assert.deepEqual(data.slice(32), data.slice(0, 32), 'Sprite mismatch at ' + addr);
+  }
+  const positions = rows('d008');
+  const masks = rows('d015');
+  for (let i = 0; i < 32; i++) {
+    assert.equal(masks[i + 32][0], 0xf0);
+    // HUD X uses the high bit. First place is two rows lower, with a
+    // one-pixel adjustment to put the white flash near the top of the digit.
+    assert.deepEqual(positions[i + 32], [...positions[i].slice(0, 8).map((v, j) => v + (j % 2 ? 17 : 120)), 0]);
+  }
+  console.log('HUD and leaderboard sparkle frames, colours, motion and raster deadlines passed');
+}
+
 // Force simultaneous diagonal hits on three separate bricks. Stop at the
 // start of each IRQ so monitor setup consumes no emulated frame time.
 function busyFrames() {
@@ -1285,6 +1327,7 @@ function busyFrames() {
 }
 
 physics();
+scoreSparkles();
 busyFrames();
 intro();
 diskMusic();

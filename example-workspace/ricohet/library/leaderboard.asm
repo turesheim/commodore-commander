@@ -163,6 +163,17 @@ begin_name:
     result_line(19, 5, namePrompt, 15, 1)
     result_line(21, 4, returnPrompt, 17, 3)
     jsr draw_name
+    // Match the HUD's white digits so the gold glints stay visible.
+    // Confirmation redraws the full highlighted row in gold.
+    ldx entryRank
+    jsr board_row
+    ldy #BoardScoreColumn+5
+    lda #1
+!digit:
+    sta (MEMCP_DSTVECT),y
+    dey
+    cpy #BoardScoreColumn
+    bcs !digit-
     // The board owns the screen until a valid name is confirmed.
     lda #0
     sta MSIGX
@@ -183,8 +194,9 @@ begin_name:
         lda #score_glint_x(BoardScoreColumn, i)
         sta SP0X+8+2*i
     }
-    jsr name_sparkles
-    jmp enable_sparkles
+    // Drawing the board can finish below the score's raster line.
+    // Start on the next name_tick so the first frame is visible.
+    rts
 
 // Repeat the gameplay sweep until the player confirms a valid name.
 namePhase: .byte 0
@@ -203,7 +215,7 @@ name_sparkles:
     lda #SparkleDuration
     sta namePhase
 !done:
-    rts
+    jmp enable_sparkles
 
 // Scan CIA1 directly because the raster IRQ replaces the KERNAL keyboard
 // scan. Ignore port 1 switches held low independently of the keyboard.
