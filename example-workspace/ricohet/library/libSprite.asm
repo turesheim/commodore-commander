@@ -922,6 +922,8 @@ rts
         jsr clear_brick
         lda #8
         sta doubleHits
+        lda #SparkleDuration
+        sta scoreSparkleTicks
     bonus_cue:
         jsr sfx_play_paddle_power
         jmp bounce_on_brick
@@ -1383,9 +1385,9 @@ advance_level:
         // Start with Level #1 again
         lda #$01
         sta CurrentLevel
-        // Get an extra life for finishing
-        jsr gameIncreaseLives
-        jsr sfx_play_extra_life
+        // The loader resets sprite effects. Show the award on the new screen.
+        jsr load_level
+        jmp award_extra_life
 load_level:
     ldx CurrentLevel
     jsr load_level_screen
@@ -1429,12 +1431,16 @@ brick_updates:
     sta LevelCompletePending
 end_brick_updates:
     jsr gameCheckExtraLife
-    bcc !+
+    bcs award_extra_life
+    rts
+
+award_extra_life:
     jsr gameIncreaseLives
     jsr gameUpdateLives
     jsr sfx_play_extra_life
+    lda #SparkleDuration
+    sta livesSparkleTicks
     sec                         // Signal the award to the normal brick handler
-!:
     rts
 
 // A and X hold pixel offsets. Leave the row pointer and Y ready for clear_brick.

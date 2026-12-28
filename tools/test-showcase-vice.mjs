@@ -331,6 +331,7 @@ function gameplay() {
     run('advance_level');
     read('CurrentLevel');
     read('BrickCount');
+    read('livesSparkleTicks');
     if (transitions[i] === 4) read('StartingXPosition', 2);
     read('sidscore_selected_tune');
   }
@@ -348,6 +349,8 @@ function gameplay() {
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
   }
   assert.deepEqual(values(address('CurrentLevel')), transitions);
+  assert.deepEqual(values(address('livesSparkleTicks')), transitions.map(level => level === 1 ? 32 : 0),
+    'Only the wraparound awards an extra life after loading');
   assert.deepEqual(values(address('BrickCount')), [69, 48, 101, 55, 84, 81, 56, 50, 84, 55, 69]);
   assert.deepEqual(values(address('StartingXPosition')), [116]);
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
@@ -505,7 +508,7 @@ function physics() {
   }
   // The four spare sprites follow the moving paddle. Render after the
   // explosion pass just as the game does, including on the last blast frame.
-  const twinkle = ['publish_blasts', 'publish_sparkles'];
+  const twinkle = ['publish_blasts', 'publish_hud_sparkles', 'publish_sparkles'];
   set('d015', 7);
   ball(0, 108);
   call('paddle_enable_wide', ...twinkle);
@@ -548,7 +551,7 @@ function physics() {
   expect('sparkle timer paused', address('sparkleTicks'), 30);
   call(...twinkle);
   expect('sparkles resume after last explosion frame', 'd015', 0xf7);
-  call(...Array(30).fill(twinkle).flat());
+  for (let i = 0; i < 2; i++) call(...Array(15).fill(twinkle).flat());
   expect('sparkles finish without disabling balls', 'd015', 7);
   ball(0, 108);
   call('paddle_enable_wide_silent');
@@ -580,6 +583,11 @@ function physics() {
   hit(0x8e);
   expect('drill pickup', address('drillHits'), 3);
   expect('double pickup', address('doubleHits'), 8);
+  set('d010', 2); // Preserve an unrelated sprite X bit throughout the effect.
+  call(...twinkle);
+  expect('score sparkle uses high X coordinates', 'd010', 0xf2);
+  expect('gold glints over four score digits', 'd008', 40, 88, 48, 80, 56, 76, 64, 84);
+  expect('score sparkle colours', 'd02b', 7, 1, 7, 7);
   for (let i = 1; i <= 9; i++) {
     hit(0x80);
     expect('drill bounce on hit ' + i, first, i <= 3 ? 90 : 86, 111, i <= 3 ? 64 : -64);
@@ -589,6 +597,34 @@ function physics() {
   expect('space below lives stays clear', hex(0x400 + 40 * 10 + 28), ...Array(9).fill(0x20));
   expect('eight doubled hits and three singles', address('wHudScore'), 0x19, 0);
   expect('only one brick consumed per hit', address('BrickCount'), 9);
+
+  call('reset_blasts');
+  set(address('wHudScore'), 0x49, 0, 0);
+  set(address('wHudNextExtraLife'), 0x50, 0);
+  set(address('wHudLives'), 3, 0);
+  hit(0x80);
+  call(...twinkle);
+  expect('extra life granted', address('wHudLives'), 4);
+  expect('green glints over lives digits', 'd008', 50, 120, 54, 112, 58, 108, 62, 116);
+  expect('lives sparkle colours', 'd02b', 13, 1, 13, 13);
+  set(address('wHudScore'), 0x99, 0, 0);
+  hit(0x8e); // Reaching 100 on the pickup itself should sparkle both counters.
+  call(...twinkle);
+  expect('simultaneous score and lives glints', 'd008', 40, 88, 54, 112, 56, 76, 62, 116);
+  expect('both awards visible', 'd02b', 7, 1, 7, 13);
+  set(address('blastFrame'), 1);
+  set(address('blastMask'), 0x10);
+  call(...twinkle);
+  expect('blast returns to playfield', 'd010', 2);
+  expect('score glints pause for explosion', address('scoreSparkleTicks'), 31);
+  expect('lives glints pause for explosion', address('livesSparkleTicks'), 31);
+  call(...twinkle);
+  expect('counter glints resume', 'd010', 0xf2);
+  for (let i = 0; i < 2; i++) call(...Array(15).fill(twinkle).flat());
+  call(...twinkle);
+  expect('HUD releases all four effect sprites', 'd015', 3);
+  expect('HUD releases high X bits', 'd010', 2);
+  set('d010', 0);
 
   // A solid 5x5 patch. Only the thirteen centres inside radius two are hit.
   const brick = (dx, dy) => hex(0x54a + 2 * dx + 40 * dy);

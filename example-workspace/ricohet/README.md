@@ -12,7 +12,9 @@ release an extra ball. You lose a life when the last ball falls.
 
 Gold sparkles mark a wide paddle. It grows eight pixels on each side,
 shifting inward if a wall is in the way. Cyan sparkles mark a magnet hit.
-The sparkles follow the paddle and pause while Dynamite uses sprites 4–7.
+The score sparkles gold when you collect **×2**. The lives counter sparkles
+green when you earn an extra life. Both counters can sparkle together.
+Sparkles pause while Dynamite uses sprites 4–7.
 
 Power-ups and directional speed pads pulse every 240 ms on PAL.
 Each colour lasts 60 ms.
@@ -162,7 +164,7 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
-| [sparkle.sprite](graphics/sparkle.sprite) | Seven frames | Wide paddle and magnet sparkles |
+| [sparkle.sprite](graphics/sparkle.sprite) | Seven frames | Paddle, score and lives sparkles |
 | [explosion.sprite](graphics/explosion.sprite) | Eight frames | Dynamite blasts on sprites 4–7 |
 | [ball.sprite](graphics/ball.sprite) | All frames | Twelve multicolour animation frames |
 
