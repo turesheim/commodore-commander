@@ -172,16 +172,16 @@ begin_name:
 .const EraseKey = 27
 .const EnterKey = 28
 keyColumns: .byte $fe,$fd,$fb,$f7,$ef,$df,$bf,$7f
-// Screen codes for A-Z ($01-$1a) and 0-9 ($30-$39). Zero ignores a key.
+// Screen codes for A-Z, 0-9, space ($20) and period ($2e). Zero ignores a key.
 nameKeys:
     .byte EraseKey,EnterKey,0,0,0,0,0,0
     .byte $33,23,1,$34,26,19,5,0
     .byte $35,18,4,$36,3,6,20,24
     .byte $37,25,7,$38,2,8,21,22
     .byte $39,9,10,$30,13,11,15,14
-    .byte 0,16,12,0,0,0,0,0
+    .byte 0,16,12,0,$2e,0,0,0
     .fill 8,0
-    .byte $31,0,0,$32,0,0,17,0
+    .byte $31,0,0,$32,$20,0,17,0
 portInputs: .byte 0
 pressedBits: .byte 0
 read_name_key:
@@ -254,8 +254,15 @@ name_tick:
     sta scores+3,x
     jmp draw_name
 !confirm:
+    ldx entryOffset
+!skipSpaces:
     cpy #0
     beq !done+
+    lda scores+3,x
+    inx
+    dey
+    cmp #32
+    beq !skipSpaces-
     lda #MODE_CONFIRMED
     sta mode
     set_text_timer(TEXT_TIMER)
@@ -272,11 +279,17 @@ draw_name:
     ldx entryOffset
     ldy #NameColumn
 !cell:
-    lda scores+3,x
-    cmp #32
-    bne !letter+
+    // A typed space is blank. Only unused positions get a dash.
+    tya
+    sec
+    sbc #NameColumn
+    cmp nameSize
+    bcc !typed+
     lda #45
-!letter:
+    bcs !draw+
+!typed:
+    lda scores+3,x
+!draw:
     sta (MEMCP_SRCVECT),y
     inx
     iny

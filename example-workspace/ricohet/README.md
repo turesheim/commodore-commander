@@ -67,9 +67,11 @@ total can set a high score. Extra lives still use the points earned during play.
 
 ## High scores
 
-If your adjusted score makes the top ten, type **1–8 letters or digits** on the
-highlighted row. Use **DEL** to erase the last letter and **Return** to
-confirm. Earlier entries win ties. Zero scores do not qualify.
+If your adjusted score makes the top ten, enter **1–8 characters** on the
+highlighted row. You can use letters, digits, spaces and periods. A name
+must contain at least one non-space character. Use **DEL** to erase the last
+character and **Return** to confirm. Earlier entries win ties. Zero scores
+do not qualify.
 
 The leaderboard stays in C64 RAM across games and level loads. Reloading
 the game clears it.

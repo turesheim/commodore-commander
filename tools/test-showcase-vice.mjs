@@ -640,6 +640,10 @@ function physics() {
   }
   typeKey(0, 1); // Return
   expect('require a name', address('mode'), 7);
+  typeKey(7, 4); // Space
+  typeKey(0, 1);
+  expect('reject a blank name', address('mode'), 7);
+  typeKey(0, 0);
   typeKey(1, 2); // A
   typeKey(1, 2);
   expect('held letter suppressed', address('nameSize'), 1);
@@ -676,6 +680,20 @@ function physics() {
   typeKey(0, 1);
   expect('eight-character name after confirmation', firstName, 3, ...Buffer.from('6413511'));
   expect('stored alphanumeric name', address('scores', 3), 3, ...Buffer.from('6413511'));
+  set(address('wHudScore'), 0x99, 0x99, 1);
+  call('rank_score', 'begin_name');
+  typeKey(1, 2); // A
+  typeKey(5, 4); // Period
+  typeKey(7, 4); // Space
+  expect('typed space is distinct from unused cells', firstName, 1, 46, 32, 45);
+  typeKey(0, 0);
+  expect('delete restores placeholder', firstName, 1, 46, 45);
+  typeKey(7, 4);
+  typeKey(3, 4); // B
+  typeKey(0, 1);
+  expect('stored A. B', address('scores', 3), 1, 46, 32, 2);
+  call('draw_board');
+  expect('redrawn A. B', firstName, 1, 46, 32, 2, 32, 32, 32, 32);
   set(address('mode'), 0);
   set(address('textTimer'), 0, 0);
   // Row eight crosses a page boundary when looking up the original colours.
