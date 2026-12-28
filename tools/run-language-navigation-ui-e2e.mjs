@@ -241,6 +241,49 @@ async function main() {
     console.log('Sprite path suggested a file in the art directory.');
     await pressKey('Escape', 27);
     await clickSymbol('CCSprite("art/ship.sprite")', 'ship.sprite', 'art/ship.sprite', undefined, undefined, spritesPath);
+    const screenPath = path.join(workspace, 'art/tiles.screen');
+    const cells = Array.from({ length: 32 }, (_, i) => ({ character: i + 1, color: i % 16 }));
+    await fs.writeFile(screenPath, JSON.stringify({
+      format: 'commodore-commander.screen', version: 1, geometry: { columns: 8, rows: 4 }, cells
+    }));
+    assert.equal(await evaluate(`${api}.openSourceFile(${JSON.stringify(screenPath)})`), true);
+    const canvas = `document.querySelector('canvas[aria-label="Commodore screen editor canvas"]')`;
+    const outline = "document.querySelector('.cc-screen-editor .cc-screen-outline')";
+    await until(() => evaluate(`${canvas}?.offsetWidth`));
+    assert.equal(await evaluate(`getComputedStyle(${outline}).outlineWidth`), '1px');
+    await until(() => evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches || ${outline}.getAnimations().length`));
+    async function dragCells(from, to, modifiers = 0) {
+      const rect = await evaluate(`(() => {
+        const canvas = ${canvas};
+        canvas.scrollIntoView({ block: 'center' });
+        const { x, y, width } = canvas.getBoundingClientRect();
+        return { x, y, step: width / (canvas.width / 8) };
+      })()`);
+      const point = ([x, y]) => ({ x: rect.x + (1.5 + x) * rect.step, y: rect.y + (1.5 + y) * rect.step });
+      for (const type of ['mousePressed', 'mouseMoved', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, ...point(type === 'mousePressed' ? from : to),
+          modifiers, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+      }
+    }
+    await dragCells([0, 0], [1, 1], 8); // Shift-drag
+    await until(() => evaluate(`${outline}.offsetWidth === 32 && ${outline}.offsetHeight === 32`));
+    // Use the focused element and a private clipboard to leave the desktop clipboard intact.
+    assert.equal(await evaluate(`(() => {
+      const clipboardData = new DataTransfer();
+      const dispatch = (target, type) => target.dispatchEvent(
+        new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true }));
+      return document.activeElement === ${canvas} && !dispatch(document.activeElement, 'copy') &&
+        !dispatch(document.body, 'paste');
+    })()`), true);
+    await until(() => evaluate("document.querySelector('.cc-screen-editor').textContent.includes('Drag to position copy')"));
+    await dragCells([1, 1], [4, 2]);
+    await until(() => evaluate(`${outline}.offsetLeft === 64 && ${outline}.offsetTop === 32`));
+    await evaluate(`${api}.executeCommand('core.save', [])`);
+    const expected = cells.slice();
+    for (const index of [0, 1, 8, 9]) expected[index + 11] = cells[index];
+    await until(async () => JSON.parse(await fs.readFile(screenPath, 'utf8')).cells[11].character === 1);
+    assert.deepEqual(JSON.parse(await fs.readFile(screenPath, 'utf8')).cells, expected);
+    console.log('Screen copy, paste and drag preserved source and destination colours.');
     console.log('Language navigation UI e2e passed: program graphs, external libraries, import scope/order, local and directional targets.');
   } finally {
     clearTimeout(timer);

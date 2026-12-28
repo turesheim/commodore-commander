@@ -95,8 +95,15 @@ Grid and zoom affect the view only.
 ## Editing a rectangle
 
 Choose **Select area** and drag across the cells, or hold **Shift** while
-dragging to start a new selection. The outline includes both corner cells.
+dragging to start a new selection. The thin flashing outline includes both
+corner cells. It stays steady during a drag or when reduced motion is enabled.
 
+- To duplicate a selection, press **Cmd+C** then **Cmd+V** on macOS or
+  **Ctrl+C** then **Ctrl+V** on Windows and Linux. Drag inside the outline
+  to position the copy. Moving the copy reveals the cells underneath.
+- You can also paste into another screen. The block starts at the cursor
+  and shifts inward near an edge to fit. It uses the destination character
+  set and keeps the copied character codes and colours.
 - To recolour the selection, pick a palette colour and click **Colorize**.
   This preserves every character code.
 - To move it, drag inside the outline. The preview snaps to cells and stays
