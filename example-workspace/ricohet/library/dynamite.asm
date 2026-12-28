@@ -9,6 +9,7 @@ blastTail: .byte 0
 blastStep: .byte 0
 blastFrame: .byte 0
 blastMask: .byte 0
+blastSounds: .byte 0
 blastSlot: .byte 0
 blastXY: .fill 8, 0
 blastBits: .byte $10,$20,$40,$80
@@ -25,6 +26,7 @@ reset_blasts:
     sta blastStep
     sta blastFrame
     sta blastMask
+    sta blastSounds
     lda SPENA
     and #$0f
     sta SPENA
@@ -48,16 +50,25 @@ ignite_dynamite:
     tya
     sta blastColumns,x
     inc blastTail
-    jsr clear_brick
-    jmp sfx_play_paddle_power
+    jmp clear_brick
+
+// The spare gameplay voice can start one sound at a time. Space up to
+// four attacks two ticks apart inside the eight-frame sprite animation.
+blast_sound:
+    and #1
+    bne !idle+
+    lda blastSounds
+    beq !idle+
+    dec blastSounds
+    jmp sfx_play_explosion
+!idle:
+    rts
 
 // Prepare at most four hits after ball motion. Recheck the live screen so
 // overlapping blasts and balls can never collect the same brick twice.
-!idle:
-    rts
 blast_tick:
     lda blastFrame
-    bne !idle-
+    bne blast_sound
     ldx blastHead
     cpx blastTail
     beq !idle-
@@ -100,6 +111,7 @@ blast_tick:
     cmp #$e0                   // Leave speed pads and walls untouched.
     bcs !next+
 !position:
+    inc blastSounds
     txa
     ldx blastSlot
     asl
@@ -144,6 +156,7 @@ blast_tick:
     beq !done+
     lda #8
     sta blastFrame
+    jmp blast_sound
 !done:
     rts
 

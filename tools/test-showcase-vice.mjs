@@ -367,6 +367,7 @@ function gameplay() {
 // frame changing the fixture. $c000-$c100 is outside the loaded program.
 function physics() {
   const commands = ['delete 1', 'break c100'];
+  let checkpoint = 1; // VICE keeps incrementing IDs even after deleting a trace.
   const checks = [];
   const set = (addr, ...bytes) => commands.push('> ' + addr + ' ' + bytes.map(n => hex(n & 255, 2)).join(' '));
   const ball = (i, ...bytes) => set(address('SpriteMem', i * 8), ...bytes);
@@ -552,20 +553,27 @@ function physics() {
   set(address('doubleHits'), 8);
   set(address('textTimer'), 0, 0);
   set('d015', 15);
+  call('effects_clear');
+  const soundTrace = ++checkpoint;
+  commands.push('trace store d40f'); // SID voice 3 frequency high byte
   hit(0x84);
   expect('dynamite reflects the ball', first, 86, 111, -64, 16);
   call('blast_tick');
-  const wave = () => call(...Array(8).fill(['publish_blasts', 'blast_tick']).flat());
+  expect('only the spare SID voice is claimed', address('sfx_claim', 1), 0, 0, 12);
+  const blastFrame = ['effects_play', 'publish_blasts', 'blast_tick'];
+  const wave = () => call(...Array(8).fill(blastFrame).flat());
   wave();
-  call('publish_blasts');
+  call('effects_play', 'publish_blasts');
   expect('four simultaneous blasts with all ball sprites enabled', 'd015', 255);
   expect('centred on the four adjacent bricks', 'd008', 84, 108, 116, 108, 100, 100, 100, 116);
   expect('first explosion frame', '07fc', 33, 33, 33, 33);
-  call('blast_tick', ...Array(7).fill(['publish_blasts', 'blast_tick']).flat());
+  call('blast_tick', ...Array(7).fill(blastFrame).flat());
   expect('last explosion frame', '07fc', 40, 40, 40, 40);
   wave();
   wave();
-  call('publish_blasts');
+  call('publish_blasts', ...Array(6).fill('effects_play'));
+  commands.push('delete ' + soundTrace);
+  expect('last blast releases SID voice 3', address('sfx_claim', 3), 0);
   expect('explosions release only their own sprites', 'd015', 15);
   for (let dy = -2; dy <= 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
@@ -622,6 +630,7 @@ function physics() {
   // Drive the active-low inputs after each CIA keyboard column selection.
   // Each scan starts with the unconnected port and ends on the paddle column.
   const select = address('select_difficulty');
+  const selectorWatch = ++checkpoint;
   commands.push('watch store dc00', '> c000 20 ' + select.slice(2) + ' ' + select.slice(0, 2) + ' 4c 00 c1');
   function scan(label, columns, expected) {
     commands.push('g c000', '> dc01 00');
@@ -642,12 +651,11 @@ function physics() {
   scan('key 3', [0, 0, 1], 2);
   scan('key 1', [0, 1], 0);
   scan('key 2', [0, 8], 1);
-  commands.push('delete 2');
+  commands.push('delete ' + selectorWatch);
 
   // Enter the demo input path with a level already on screen. Stop
   // driving the keyboard matrix before the disk loader takes over.
   const demo = address('demo_input');
-  let keyboardWatch = 2;
   function demoKey(columns, guide = false) {
     commands.push('> c000 20 ' + demo.slice(2) + ' ' + demo.slice(0, 2) + ' 4c 00 c1');
     set(address('CurrentLevel'), guide ? 0 : 4);
@@ -655,7 +663,7 @@ function physics() {
     set(address('mode'), 1);
     commands.push('watch store dc00', 'g c000', '> dc01 00');
     for (const mask of [0, ...columns]) commands.push('> dc03 ' + hex(mask, 2), 'x');
-    commands.push('> dc03 00', 'delete ' + (++keyboardWatch), 'x');
+    commands.push('> dc03 00', 'delete ' + (++checkpoint), 'x');
   }
   demoKey([8]);
   expect('held intro key does not launch', address('mode'), 1);
@@ -718,7 +726,7 @@ function physics() {
   function typeKey(column, bit) {
     commands.push('watch store dc00', '> c000 20 ' + tick.slice(2) + ' ' + tick.slice(0, 2) + ' 4c 00 c1',
       'g c000', '> dc01 00', ...Array(column + 1).fill('x'),
-      '> dc03 ' + hex(1 << bit, 2), 'x', '> dc03 00', 'delete ' + (++keyboardWatch), 'x');
+      '> dc03 ' + hex(1 << bit, 2), 'x', '> dc03 00', 'delete ' + (++checkpoint), 'x');
   }
   typeKey(0, 1); // Return
   expect('require a name', address('mode'), 7);
@@ -825,6 +833,10 @@ function physics() {
   expect('speed pads pulse but walls stay unchanged', colours, 15, 15, 13, 13, 14, 14, 8, 8, 5, 5);
   commands.push('quit');
   const log = monitor(commands, 15000000);
+  const frequencies = Array.from(log.matchAll(/Trace store d40f.*\r?\n.*?A:(\w+)/gi), m => parseInt(m[1], 16));
+  const attacks = frequencies.flatMap((frequency, tick) => frequency === 0x68 ? [tick] : []);
+  assert.deepEqual(attacks, [0, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30],
+    'One noise attack per destroyed brick with two ticks between simultaneous blasts');
   const rows = [...log.matchAll(/^>C:([a-f0-9]+)  (.*)$/gim)];
   assert.equal(rows.length, checks.length, 'Incomplete physics trace');
   checks.forEach(({ label, addr, expected }, i) => {

@@ -185,5 +185,8 @@ Save a glyph change to refresh the open screen previews.
 ## Change the sound
 
 Open [the shared score](Ricochet.sidscore) to preview the
-title, serve, game over, high score and gameplay tunes (1–5). Tunes 6–12
-preview the individual effects. Rebuild the game to hear your edits in play.
+title, serve, game over, high score and gameplay tunes (1–5). Tunes 6–13
+preview the individual effects. Tune 13 is the Dynamite explosion. Each
+destroyed brick gets a burst on voice 3. Simultaneous explosions sound
+40 ms apart on PAL while the two music voices continue.
+Rebuild the game to hear your edits in play.
