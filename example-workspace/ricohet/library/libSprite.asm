@@ -644,6 +644,9 @@ magnet_speed:
 !pull:
     sta temp2
     lda SpriteMem+yv,x
+    bpl !falling+
+    lda #0                      // Keep the base pull during recoil
+!falling:
     lsr
     clc
     adc #MagnetPull
@@ -829,7 +832,18 @@ activate_paddle_magnet:
         accordingly.
     */
     character_hit:
-
+        cmp #$e0
+        bcc breakable_brick
+        // Magnetic balls pass through permanent walls and speed pads.
+        pha
+        jsr get_flags
+        and #BallFlagPaddleMagnet
+        tax
+        pla
+        cpx #0
+        beq !+
+        rts
+!:
         cmp #$f0                // simply bounce if a wall/hard brick
         bcs bounce_on_brick     // If A ≥ 240 → bounce
 
@@ -857,6 +871,7 @@ activate_paddle_magnet:
         jmp speed_up
 !:
 
+    breakable_brick:
         // Both character halves represent the same power-up.
         and #$fe
         cmp #$82
@@ -878,15 +893,30 @@ activate_paddle_magnet:
         bcs !skip+
         jsr sfx_play_brick_score
 !skip:
+        // Magnetic hits do not spend the shared drill charges.
+        jsr get_flags
+        and #BallFlagPaddleMagnet
+        bne magnet_recoil
         lda drillHits
-        beq bounce_on_brick
+        beq reflect_brick
         dec drillHits
         jmp end_char
 
+    magnet_recoil:
+        // Keep the position inside the broken brick. At normal gravity
+        // -12/16 followed by +3/16 per tick lifts the ball about one pixel.
+        lda SpriteMem+yv,x
+        bmi !done+
+        lda #-12
+        sta SpriteMem+yv,x
+!done:
+        jmp end_char
+
     bounce_on_brick:
-        ldx SpriteIndex
-        lda spriteOffsets,x
-        tax
+        jsr get_flags
+        and #BallFlagPaddleMagnet
+        bne magnet_recoil
+    reflect_brick:
         lda brickCollisionAxis
         and #BrickCollisionAxisVertical
         beq !+
@@ -1002,7 +1032,87 @@ spawn_extra_ball_restore:
     tax
 rts
 
+// Rebound angles must use the same paddle position as the hit test.
+contactPaddleX: .byte 0
+paddleSumLo: .byte 0
+paddleSumHi: .byte 0
+
+// Carry set when the ball at temp2 overlaps the paddle at A.
+paddle_overlap:
+    sta contactPaddleX
+    lda temp2
+    clc
+    adc #BallOffset
+    sta temp1
+    adc #BallWidth
+    cmp contactPaddleX
+    bcc !miss+
+    beq !miss+
+    lda contactPaddleX
+    clc
+    adc paddleWidthCurrent
+    cmp temp1
+    bne !done+
+!miss:
+    clc
+!done:
+    rts
+
+// If the paddle has already moved past the ball, sample both at the
+// instant the ball crossed the surface. Weight the two paddle positions
+// by the vertical distances on either side of contact. At most seven
+// additions and eight division steps, even for a full dial sweep.
+moving_paddle_contact:
+    lda paddleSpin               // Zero for a stationary paddle and demos
+    beq !miss+
+    lda SpriteMem+yl,x
+    cmp #TopOfPaddle
+    beq !miss+                   // Already tested the end of the tick
+    sta temp1
+    sec
+    sbc prevY,x
+    sta temp                     // Total vertical travel, 1..7 pixels
+    lda #0
+    sta paddleSumHi
+    ldy prevY,x
+!sum:
+    cpy #TopOfPaddle
+    bcs !previous+
+    clc
+    adc SpriteMem
+    jmp !carry+
+!previous:
+    clc
+    adc previousPaddleX
+!carry:
+    bcc !next+
+    inc paddleSumHi
+!next:
+    iny
+    cpy temp1
+    bne !sum-
+    sta paddleSumLo
+    lda paddleSumHi
+    ldy #8
+!divide:
+    asl paddleSumLo
+    rol
+    cmp temp
+    bcc !skip+
+    sbc temp
+    inc paddleSumLo
+!skip:
+    dey
+    bne !divide-
+    lda paddleSumLo
+    jmp paddle_overlap
+!miss:
+    clc
+    rts
+
 check_paddle_collision:
+    lda SpriteMem
+    sta contactPaddleX
     jsr get_flags
     and #$fe
     sta SpriteMem+f,x
@@ -1020,19 +1130,12 @@ check_paddle_collision:
     bmi no_paddle_contact
     jsr paddle_impact_x
     sta temp2
-    clc
-    adc #BallOffset
-    sta temp1
-    adc #BallWidth
-    cmp SpriteMem
-    bcc no_paddle_contact
-    beq no_paddle_contact
     lda SpriteMem
-    clc
-    adc paddleWidthCurrent
-    cmp temp1
+    jsr paddle_overlap
+    bcs !caught+
+    jsr moving_paddle_contact
     bcc no_paddle_contact
-    beq no_paddle_contact
+!caught:
     lda temp2
     sta SpriteMem+xl,x
 mark_paddle_contact:

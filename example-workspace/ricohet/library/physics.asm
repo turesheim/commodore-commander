@@ -97,7 +97,7 @@ paddle_rebound:
     clc
     adc #BallCenterOffset
     sec
-    sbc SpriteMem
+    sbc contactPaddleX
     sec
     sbc paddleCenterCurrent
     bpl positive_hit
@@ -178,12 +178,6 @@ swept_brick:
     ldx SpriteIndex
     lda spriteOffsets,x
     tax
-    lda SpriteMem+f,x
-    and #BallFlagPaddleMagnet
-    beq !+
-    lda #0                      // Pass through bricks, pads and pickups untouched
-    rts
-!:
     lda #0
     sta crossed
     swept_axis(xl, prevX, VIS_SCREEN_LEFT, ZeroPage10, BallOffset, BallWidth, 16, edgeX, faceX, BrickCollisionAxisHorizontal)
