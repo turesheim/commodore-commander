@@ -549,8 +549,7 @@ start_game:
 
  - Determine which ball is lowest (having the highest YL value)
  - Use that ball's x-position to determine paddle position
- - Use the Y position of the selected ball to determine whether to toggle the
-   paddle offset to get a bit of an angle.
+ - Alternate off-centre hits, allowing for the paddle width and side walls.
 *******************************************************************************/
 demo_input:
     lda CurrentLevel
@@ -608,26 +607,34 @@ demo_input_continue:
     !:
     }
 !tracked:
+demo_aim_paddle:
+    // Find the paddle X for a centre hit, then aim eight pixels to
+    // either side. Clamping the wrong side can give a vertical return
+    // indefinitely, especially after picking up the wide paddle.
     lda SpriteMem + xl,y
-    sta SpriteMem
-    lda demoInputToggle
-    beq demo_input_right
-
-    demo_input_left:
-        sec
-        lda SpriteMem
-        sbc #PaddleAngleDemo
-        sta SpriteMem
-        jsr handle_paddle_bounds
-        rts
-
-    demo_input_right:
-        clc
-        lda SpriteMem
-        adc #PaddleAngleDemo
-        sta SpriteMem
-        jsr handle_paddle_bounds
-        rts
+    clc
+    adc #BallCenterOffset
+    sec
+    sbc paddleCenterCurrent
+    cmp #PaddleLeftBounds+PaddleAngleDemo
+    bcc !right+
+    clc
+    adc #PaddleAngleDemo
+    cmp paddleRightBoundCurrent
+    bcc !choose+
+    bne !left+
+!choose:
+    ldx demoInputToggle
+    beq !apply+
+!left:
+    sec
+    sbc #2*PaddleAngleDemo
+    jmp handle_paddle_bounds
+!right:
+    clc
+    adc #PaddleAngleDemo
+!apply:
+    jmp handle_paddle_bounds
 
 decide_on_input:
     // Reset the fire button flag

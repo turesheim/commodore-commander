@@ -199,6 +199,7 @@ function demoSequence() {
       if (i > 2) commands.push('> ' + address('demoFramesLeft') + ' 01 00');
     }
     if (i) commands.push('x');
+    if (i === 1) commands.push('trace store d002');
     if (sequence.indexOf(sequence[i]) === i) {
       commands.push('bsave "level' + sequence[i] + '" 0 1400 1bd2');
     }
@@ -245,6 +246,9 @@ function demoSequence() {
   assert.equal(frames(intro) - 1, 1000);
   assert.equal(frames(guide), 500);
   assert.equal(frames(level), 1000);
+  const ballX = Array.from(level.matchAll(/Trace store d002.*\r?\n.*?A:(\w+)/gi), m => parseInt(m[1], 16));
+  assert.ok(ballX.length >= 999, 'Incomplete level demo trace');
+  assert.ok(new Set(ballX.slice(-500)).size > 12, 'First level demo stuck bouncing vertically');
   assert.equal(frames(leaderboard), 400);
   assert.deepEqual(values('demoPage'), sequence.slice(1).map(level => level ? 1 : 2));
   assert.equal((log.match(/>C:047f  08 09 07 08\s+20 13 03 0f/gi) ?? []).length, 11);
@@ -435,6 +439,20 @@ function physics() {
   call('publish_blasts', 'publish_trail', 'move_vertically', 'publish_blasts', 'publish_trail');
   expect('level demo lights the first flame beside the ball and paddle', 'd015', 0x13);
   expect('level demo trail begins at contact', 'd008', 104, 227);
+  // At either limit, clamping a wide paddle under the ball used to
+  // produce a centre hit on both alternating aim directions.
+  call('paddle_enable_wide_silent');
+  for (const [x, paddle, vx] of [[194, 174, 32], [38, 34, -32]]) {
+    for (const toggle of [0, 1]) {
+      set(address('demoInputToggle'), toggle);
+      history(1, x, 224);
+      ball(1, x, 228, 0, 64, 0, 0, 0);
+      call('demo_input_continue', 'check_paddle_collision');
+      expect('wide demo paddle aims away from centre', address('SpriteMem'), paddle);
+      expect('wide demo paddle returns at an angle', address('SpriteMem', 10), vx);
+    }
+  }
+  call('paddle_disable_wide_silent');
   set(address('CurrentLevel'), 0);
   set('d015', 15);
   call('reset_trails', 'publish_blasts');
