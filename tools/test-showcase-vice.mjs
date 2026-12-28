@@ -191,6 +191,7 @@ function demoSequence() {
     if (i) {
       commands.push('x');
       read('demoPage');
+      read('sidscore_selected_tune');
       if (sequence[i]) {
         commands.push('m d015 d015');
       } else {
@@ -238,7 +239,9 @@ function demoSequence() {
   assert.deepEqual(registers('d020').map(value => value & 15), levels.map(() => 0));
   assert.deepEqual(registers('d002'), values('StartingXPosition'));
   assert.deepEqual(registers('d003'), values('StartingYPosition'));
-  assert.deepEqual(values('sidscore_selected_tune'), [...sequence.map(() => 1), 2]);
+  assert.deepEqual(values('sidscore_selected_tune'),
+    [1, ...sequence.slice(1).flatMap(level => [level ? 1 : 4, 1]), 2],
+    'Leaderboard plays tune 4, then intro returns to the title tune');
   const screens = log.split('>C:' + address('CurrentLevel'));
   const frames = part => (part.match(/Trace  exec/g) ?? []).length;
   const [intro, guide] = screens[1].split('>C:' + address('demoPage'));
@@ -253,6 +256,32 @@ function demoSequence() {
   assert.deepEqual(values('demoPage'), sequence.slice(1).map(level => level ? 1 : 2));
   assert.equal((log.match(/>C:047f  08 09 07 08\s+20 13 03 0f/gi) ?? []).length, 11);
   console.log('20-second intro, 10-second guide, 20-second level, 8-second leaderboard, wraparound and fire to start passed');
+}
+
+// Rank tenth and leave the keyboard idle past a complete 768-frame tune.
+// Trace the runtime's own loop point, not just the selected tune number.
+function leaderboardMusic() {
+  const commands = ['delete 1', 'break ' + address('irq_1'), 'x', 'delete 1'];
+  const set = (name, bytes) => commands.push('> ' + address(name) + ' ' + bytes);
+  set('mode', '05');
+  set('finalScore', '01 00 00');
+  set('tallyStep', '01 00 00');
+  set('wHudScore', '00 00 00');
+  for (let i = 0; i < 9; i++) commands.push('> ' + address('scores', 11 * i) + ' 02 00 00');
+  commands.push('break ' + address('name_tick'), 'x', 'ignore 1 $320',
+    'trace exec ' + address('v1_start'), 'trace exec ' + address('play__0'), 'x');
+  for (const name of ['entryRank', 'mode', 'sidscore_selected_tune']) {
+    commands.push('m ' + address(name) + ' ' + address(name));
+  }
+  commands.push('quit');
+  const log = monitor(commands, 25000000);
+  const calls = name => log.split('Trace  exec ' + address(name)).length - 1;
+  assert.ok(log.includes('>C:' + address('entryRank') + '  09'), 'Last qualifying rank');
+  assert.ok(log.includes('>C:' + address('mode') + '  07'), 'Still entering a name');
+  assert.ok(log.includes('>C:' + address('sidscore_selected_tune') + '  04'), 'High-score tune selected');
+  assert.equal(calls('play__0'), 801, 'Music continues on every name-entry tick');
+  assert.equal(calls('v1_start'), 1, 'SIDScore looped the tune during name entry');
+  console.log('Tenth-place music continued through a full SIDScore loop');
 }
 
 function gameplay() {
@@ -366,7 +395,7 @@ function gameplay() {
   assert.deepEqual(values(address('BrickCount')), [69, 48, 101, 55, 84, 81, 56, 50, 84, 55, 69]);
   assert.deepEqual(values(address('StartingXPosition')), [116]);
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
-  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 3, 1, 2, 5, 3, 3, 4, 1]);
+  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 4, 1, 2, 5, 3, 3, 4, 1]);
   assert.deepEqual(values(address('wHudHiScore')), [1, 2]);
   assert.deepEqual(values(address('entryRank')), [1, 0]);
   assert.deepEqual(values(address('scores', 3)), [32, 2]);
@@ -1334,4 +1363,5 @@ diskMusic();
 diskTurnaround();
 guideFire();
 demoSequence();
+leaderboardMusic();
 gameplay();

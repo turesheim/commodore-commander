@@ -316,6 +316,7 @@ name_tick:
     beq !skipSpaces-
     lda #0
     sta SPENA
+    sta $d418                   // Stop the high-score loop on confirmation
     lda #MODE_CONFIRMED
     sta mode
     set_text_timer(TEXT_TIMER)
