@@ -4,7 +4,6 @@
 
 // Packed BCD, with an extra digit for doubled final scores.
 wHudScore:      .byte 0,0,0
-wHudHiScore:    .byte 0,0,0
 wHudLives:      .word 0
 wHudBricks:     .word 0
 wHudDebug:     .word 0

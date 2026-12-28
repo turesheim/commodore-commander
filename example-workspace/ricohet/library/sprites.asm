@@ -8,14 +8,6 @@ paddleSpriteData:
 widePaddleSpriteData:
     CCSprite("../graphics/paddle-wide.sprite", 0)
 
-* = * "Itema Logo Swoosh"
-itemaLogoSwoosh:
-    CCSprite("../graphics/logo-swoosh.sprite", 0)
-
-* = * "Itema Logo Ball"
-itemaLogoBall:
-    CCSprite("../graphics/logo-ball.sprite", 0)
-
 * = * "Ball Sprites"
 ballSpriteStart:
     CCSprite("../graphics/ball.sprite")

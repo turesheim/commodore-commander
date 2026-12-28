@@ -1,0 +1,285 @@
+#importonce
+
+.const NameLength = 8
+.const EntrySize = 3 + NameLength
+.const Places = 10
+.const FirstRow = 7
+.const NameColumn = 7
+
+// The HUD reads the first score directly. Keep the table in program RAM
+// across disk loads and title screens. Scores are little-endian packed BCD.
+wHudHiScore:
+scores:
+    .for (var i = 0; i < Places; i++) {
+        .byte 0,0,0
+        .fill NameLength,32
+    }
+entryOffsets: .fill Places, i * EntrySize
+entryRank: .byte NoPlace
+entryOffset: .byte 0
+nameSize: .byte 0
+lastKey: .byte 0
+showingScores: .byte 0
+boardTitle: .text "high scores"
+boardLabels: .text "no  name      score"
+namePrompt: .text "enter your name"
+returnPrompt: .text "return to confirm"
+demoPrompt: .text "fire to play"
+
+// Insert after existing ties. A zero never beats an empty slot.
+rank_score:
+    ldy #0
+!place:
+    ldx entryOffsets,y
+    .for (var digit = 2; digit >= 0; digit--) {
+        lda wHudScore+digit
+        cmp scores+digit,x
+        bcc !next+
+        bne !insert+
+    }
+!next:
+    iny
+    cpy #Places
+    bne !place-
+    lda #NoPlace
+    sta entryRank
+    rts
+!insert:
+    sty entryRank
+    stx entryOffset
+    ldx #(Places-1)*EntrySize
+!shift:
+    cpx entryOffset
+    beq !write+
+    dex
+    lda scores,x
+    sta scores+EntrySize,x
+    jmp !shift-
+!write:
+    .for (var digit = 0; digit < 3; digit++) {
+        lda wHudScore+digit
+        sta scores+digit,x
+    }
+    lda #32
+    .for (var i = 0; i < NameLength; i++) {
+        sta scores+3+i,x
+    }
+    jmp gameUpdateHighScore
+
+// X is the zero-based rank. Point at the corresponding playfield row.
+board_row:
+    lda ScreenMemLowByte+FirstRow,x
+    sta MEMCP_SRCVECT
+    sta MEMCP_DSTVECT
+    lda ScreenMemHighByte+FirstRow,x
+    sta MEMCP_SRCVECT+1
+    clc
+    adc #>(COLORRAM-SCREENRAM)
+    sta MEMCP_DSTVECT+1
+    rts
+
+draw_board:
+    jsr clear_playfield
+    result_line(3, 7, boardTitle, 11, 7)
+    result_line(5, 3, boardLabels, 19, 3)
+    ldx #0
+!row:
+    jsr board_row
+    lda #15
+    cpx entryRank
+    bne !colour+
+    lda #7
+!colour:
+    ldy #21
+!paint:
+    sta (MEMCP_DSTVECT),y
+    dey
+    cpy #1
+    bne !paint-
+    ldy #4
+    txa
+    clc
+    adc #$31
+    cpx #9
+    bne !rank+
+    lda #$30
+!rank:
+    sta (MEMCP_SRCVECT),y
+    cpx #9
+    bne !score+
+    dey
+    lda #$31
+    sta (MEMCP_SRCVECT),y
+!score:
+    txa
+    pha
+    lda entryOffsets,x
+    tax
+    lda scores,x
+    ora scores+1,x
+    ora scores+2,x
+    beq !empty+
+    ldy #17
+    lda scores+2,x
+    ora #$30
+    sta (MEMCP_SRCVECT),y
+    .for (var digit = 1; digit >= 0; digit--) {
+        iny
+        lda scores+digit,x
+        lsr
+        lsr
+        lsr
+        lsr
+        ora #$30
+        sta (MEMCP_SRCVECT),y
+        iny
+        lda scores+digit,x
+        and #15
+        ora #$30
+        sta (MEMCP_SRCVECT),y
+    }
+    ldy #NameColumn
+!name:
+    lda scores+3,x
+    sta (MEMCP_SRCVECT),y
+    inx
+    iny
+    cpy #NameColumn+NameLength
+    bne !name-
+!empty:
+    pla
+    tax
+    inx
+    cpx #Places
+    beq !done+
+    jmp !row-
+!done:
+    rts
+
+begin_name:
+    lda #MODE_NAME
+    sta mode
+    lda #0
+    sta nameSize
+    sta lastKey
+    jsr draw_board
+    result_line(19, 5, namePrompt, 15, 1)
+    result_line(21, 4, returnPrompt, 17, 3)
+    jmp draw_name
+
+// Scan CIA1 directly because the raster IRQ replaces the KERNAL keyboard
+// scan. Ignore port 1 switches held low independently of the keyboard.
+.const EraseKey = 27
+.const EnterKey = 28
+keyColumns: .byte $fe,$fd,$fb,$f7,$ef,$df,$bf,$7f
+// Screen codes for A-Z ($01-$1a) and 0-9 ($30-$39). Zero ignores a key.
+nameKeys:
+    .byte EraseKey,EnterKey,0,0,0,0,0,0
+    .byte $33,23,1,$34,26,19,5,0
+    .byte $35,18,4,$36,3,6,20,24
+    .byte $37,25,7,$38,2,8,21,22
+    .byte $39,9,10,$30,13,11,15,14
+    .byte 0,16,12,0,0,0,0,0
+    .fill 8,0
+    .byte $31,0,0,$32,0,0,17,0
+portInputs: .byte 0
+pressedBits: .byte 0
+read_name_key:
+    lda #$ff
+    sta CIAPRA
+    lda CIAPRB
+    sta portInputs
+    ldx #0
+!column:
+    lda keyColumns,x
+    sta CIAPRA
+    lda CIAPRB
+    eor #$ff
+    and portInputs
+    beq !advance+
+    sta pressedBits
+    txa
+    asl
+    asl
+    asl
+    tay
+!bit:
+    lsr pressedBits
+    bcc !next+
+    lda nameKeys,y
+    bne !restore+
+!next:
+    iny
+    lda pressedBits
+    bne !bit-
+!advance:
+    inx
+    cpx #8
+    bne !column-
+    lda #0
+!restore:
+    ldx #$7f
+    stx CIAPRA
+    rts
+
+name_tick:
+    jsr read_name_key
+    cmp lastKey
+    beq !done+
+    sta lastKey
+    cmp #0
+    beq !done+
+    ldy nameSize
+    cmp #EnterKey
+    beq !confirm+
+    cmp #EraseKey
+    beq !erase+
+    cpy #NameLength
+    beq !done+
+    inc nameSize
+    jmp !write+
+!erase:
+    cpy #0
+    beq !done+
+    dec nameSize
+    dey
+    lda #32
+!write:
+    pha
+    tya
+    clc
+    adc entryOffset
+    tax
+    pla
+    sta scores+3,x
+    jmp draw_name
+!confirm:
+    cpy #0
+    beq !done+
+    lda #MODE_CONFIRMED
+    sta mode
+    set_text_timer(TEXT_TIMER)
+    jsr draw_board
+!done:
+    rts
+
+draw_name:
+    ldx entryRank
+    jsr board_row
+    ldy #NameColumn-2
+    lda #$3e
+    sta (MEMCP_SRCVECT),y
+    ldx entryOffset
+    ldy #NameColumn
+!cell:
+    lda scores+3,x
+    cmp #32
+    bne !letter+
+    lda #45
+!letter:
+    sta (MEMCP_SRCVECT),y
+    inx
+    iny
+    cpy #NameColumn+NameLength
+    bne !cell-
+    rts

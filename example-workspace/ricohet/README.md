@@ -26,11 +26,11 @@ build tasks and launches live in that folder’s `.theia` directory.
 
 ## Run the demo
 
-After the title image, the automatic paddle plays the intro for 30 seconds,
-then each level for 30 seconds with another 30 seconds of intro between levels.
-The intro uses three balls. Each level starts with one ball at the same
-drop point as in a normal game. The sequence repeats after level ten. Press fire during any demonstration
-to start a new game on level one.
+After the title image, the automatic paddle plays the intro for 20 seconds
+and a level for 20 seconds. The top ten scores appear for eight seconds
+before the intro returns. The intro uses three balls. Each level starts with
+one ball at the normal drop point. The sequence wraps after level ten.
+Press fire during the intro, a level demo or the leaderboard to start a game.
 
 1. Open [ricochet.asm](ricochet.asm). In **Run and Debug**, choose **Ricochet!**. Press **Ctrl+F5** to run or **F5** to debug. Both build first.
 2. Let the bitmap title run for about five seconds. Three animated balls
@@ -65,6 +65,15 @@ After the last life, *Gravity* plays once. The playfield then shows the raw
 score, difficulty modifier and a counter that starts at zero. Only the final
 total can set a high score. Extra lives still use the points earned during play.
 
+## High scores
+
+If your adjusted score makes the top ten, type **1–8 letters or digits** on the
+highlighted row. Use **DEL** to erase the last letter and **Return** to
+confirm. Earlier entries win ties. Zero scores do not qualify.
+
+The leaderboard stays in C64 RAM across games and level loads. Reloading
+the game clears it.
+
 ## Run from disk
 
 The build creates `out/ricochet.d64`. Keep it mounted as device 8.
@@ -85,8 +94,11 @@ The border pulses while the drive loads a level. The intro stays in RAM at
 
 To keep music playing during 1541 seeks, the game copies the compatible
 C64 KERNAL into the 8 KiB of RAM under ROM at `$E000–$FFFF` during startup.
-Only disk loads use this copy. Two serial bus waits allow the raster interrupt
-to play music while individual bit transfers keep their original timing.
+Only disk loads use this copy. During serial waits the raster interrupt can
+play music. When sending commands, the loader checks whether the drive is
+ready before allowing a music tick. If the drive fails to take the clock line
+low when switching to TALK, the loader releases the bus and retries once.
+A second timeout shows the drive 8 retry prompt.
 Unrecognised ROMs and virtual drives that need ROM traps use the standard
 loader, so music may pause on those configurations.
 
@@ -132,11 +144,13 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
-| [logo-swoosh.sprite](graphics/logo-swoosh.sprite) and [logo-ball.sprite](graphics/logo-ball.sprite) | First frame | Two layers of the logo |
 | [ball.sprite](graphics/ball.sprite) | All frames | Twelve multicolour animation frames |
 
-The game doubles the paddle width in hardware and overlays the two logo
-layers. Edit the first frame of each static sprite. The sprite layout
+The Itema logo uses a 9 × 3 character block in the sidebar on every screen.
+Its orange dot occupies a cell of its own. Edit the logo in the character set
+at `$E8–$EF`, `$F2–$F5`, `$40–$44` and `$50–$54`.
+
+The game doubles the paddle width in hardware. The sprite layout
 and frame selection live in [library/sprites.asm](library/sprites.asm).
 
 All ten levels use the same workflow. Choose [Breakout](graphics/breakout.screen),

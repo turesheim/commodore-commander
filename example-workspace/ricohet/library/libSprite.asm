@@ -1343,7 +1343,7 @@ rts
 reset_level_ball:
     lda #1
     sta BallCount
-    lda #%11000011
+    lda #%00000011
     sta SPENA
     jsr reset_sprite_data
     lda StartingXPosition

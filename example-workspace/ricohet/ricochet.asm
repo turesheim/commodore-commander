@@ -43,8 +43,8 @@ BallFramePtr:
  GAMEPLAY CONSTANTS
 *******************************************************************************/
 .const DemoBallCount = 3
-.const DemoScreenFrames = 30 * 50 // PAL raster interrupts per screen
-.const DemoSpriteMask = %11000000 | ((1 << (DemoBallCount + 1)) - 1) // Logo, balls and paddle
+.const DemoScreenFrames = 20 * 50 // PAL raster interrupts per intro or level
+.const DemoSpriteMask = (1 << (DemoBallCount + 1)) - 1 // Balls and paddle
 
 .const MODE_GAME  = $00     // Actually play the game
 .const MODE_INTRO = $01     // Show intro screen and demo mode
@@ -55,6 +55,10 @@ BallFramePtr:
 
 .const MODE_TALLY = $05
 .const MODE_RESULT = $06
+.const MODE_NAME = $07
+.const MODE_CONFIRMED = $08
+.const NoPlace = $ff
+.const BoardFrames = 8 * 50
 
 .const MUSIC_TITLE = 1
 .const MUSIC_SERVE = 2
@@ -165,6 +169,7 @@ well_done_text:
 #import "library/libScreen.asm"
 #import "library/difficulty.asm"
 #import "library/results.asm"
+#import "library/leaderboard.asm"
 
 
 /*******************************************************************************
@@ -274,33 +279,6 @@ initialize:
     sta SPRITE0PTR+1            // Sprite #1 - ball #1
     sta SPRITE0PTR+2            // Sprite #2 - ball #2
     sta SPRITE0PTR+3            // Sprite #3 - ball #3
-
-/*
-    Itema Logo Sprites
-*/
-    lda #itemaLogoSwoosh/64
-    sta SPRITE0PTR+6            // Sprite #6
-    lda #itemaLogoBall/64
-    sta SPRITE0PTR+7            // Sprite #7
-
-    // Set MSB for sprite 6 and 7
-    lda MSIGX
-    ora #%11000000
-    sta MSIGX
-
-    // Position both sprites overlapping
-    lda #$02
-    sta SP0X+$0C
-    sta SP0X+$0E
-    lda #$d7
-    sta SP0Y+$0C
-    sta SP0Y+$0E
-
-    // Set colors for the sprites in the Itema logo
-    lda #$0f
-    sta SP0COL+6
-    lda #$0a
-    sta SP0COL+7
 
 	/*
 	    Set character set pointer to our custom set, turn off
@@ -463,6 +441,23 @@ demo_screen_ready:
 advance_demo_screen:
     ldx CurrentLevel
     beq !level+
+    lda showingScores
+    bne !back+
+    inc showingScores
+    lda #NoPlace
+    sta entryRank
+    lda #0
+    sta SPENA
+    lda #<BoardFrames
+    sta demoFramesLeft
+    lda #>BoardFrames
+    sta demoFramesLeft+1
+    jsr draw_board
+    result_line(20, 7, demoPrompt, 12, 3)
+board_ready:
+    rts
+!back:
+    dec showingScores
     ldx #0
     beq !load+
 !level:
@@ -497,7 +492,7 @@ initialize_game_variables:
     jsr paddle_disable_wide_silent
     lda #$01
     sta BallCount               // We start with only one ball
-    lda #%11000011              // Disable the balls we are not using
+    lda #%00000011              // Disable the balls we are not using
     sta SPENA
     jsr reset_sprite_data
     lda #LEVEL_PENDING_NONE
@@ -509,6 +504,7 @@ start_game:
     lda #MODE_SERVE
     sta mode
     lda #0
+    sta showingScores
     sta gravityPhase
     sta wHudScore+2
     sta wHudScore
@@ -572,6 +568,10 @@ demo_input_continue:
     dec demoFramesLeft+1
 !:
     dec demoFramesLeft
+    lda showingScores
+    beq !+
+    rts
+!:
 
     // Track the lowest ball. Prefer the higher sprite number on a tie.
     ldy #spritelen
@@ -754,11 +754,18 @@ music_tick:
     jmp IRQROMEXIT
 
 irq_audio_done:
+    lda showingScores
+    bne !input+
     jsr publish_ball_positions
+!input:
     lda SpriteMem
     sta previousPaddleX
     jsr decide_on_input         // Decide whether or not to do the paddle or demo input
 
+    lda showingScores
+    beq !+
+    jmp IRQROMEXIT
+!:
     jsr measure_paddle_motion
     lda LevelCompletePending
     cmp #LEVEL_PENDING_SHOW_MESSAGE
