@@ -46,7 +46,8 @@ After the title image, the automatic paddle plays the three-ball intro for
 each power-up and speed pad with its symbol. The next level plays for
 20 seconds, starting with one ball at the
 normal drop point. The top ten scores appear for eight seconds before the
-intro returns. The sequence wraps after level ten.
+intro returns. The high-score tune plays while the list is visible, then
+the title music resumes. The sequence wraps after level ten.
 
 Press fire on any of these screens to start a game. During the guide, level
 demo or leaderboard, press **1**, **2** or **3** to start on Easy, Normal
@@ -93,7 +94,8 @@ at **999,999**, even when a bonus or Hard mode would take them higher.
 ## High scores
 
 If your adjusted score makes the top ten, enter **1–8 characters** on the
-highlighted row. Your score sparkles until you confirm your name.
+highlighted row. The high-score tune plays for every qualifying rank and
+loops while you type. Confirming your name stops the music and sparkles.
 You can use letters, digits, spaces and periods. A name
 must contain at least one non-space character. Use **DEL** to erase the last
 character and **Return** to confirm. Earlier entries win ties. Zero scores

@@ -72,7 +72,6 @@ BallFramePtr:
 // One pass of each cue at 50 Hz (beats * 60 seconds * 50 frames / BPM).
 .const SERVE_FRAMES = 4 * 60 * 50 / 150
 .const GAME_OVER_FRAMES = 16 * 60 * 50 / 100
-.const HIGH_SCORE_FRAMES = 32 * 60 * 50 / 125
 
 /*
 $DD00 bit 0–1:
@@ -347,6 +346,7 @@ start_intro_sequence:
     lda SCROLX
     sta titleScreenBinaryScrolxBackup
     lda SCROLY
+    and #$7f                    // Bit 7 reads the live raster but writes the IRQ line high bit
     sta titleScreenBinaryScrolyBackup
     lda CI2DDRA
     sta titleScreenBinaryCi2ddraBackup
@@ -460,7 +460,10 @@ advance_demo_screen:
     stx demoPage
     cmp #GuidePage
     beq !level+
-    jmp !load+                  // Return from high scores to screen zero
+    lda #MUSIC_TITLE
+    jsr Score.init
+    ldx #0                      // Return from high scores to screen zero
+    jmp !load+
 !show:
     lda CurrentLevel
     bne !scores+
@@ -485,6 +488,8 @@ guide_ready:
     sta demoFramesLeft+1
     jsr draw_board
     result_line(20, 7, demoPrompt, 12, 3)
+    lda #MUSIC_HIGH_SCORE
+    jsr Score.init
 board_ready:
     rts
 !level:
@@ -739,7 +744,7 @@ init_irq:
     sta SCROLY
     */
     lda #$01
-    sta RASTER                  // Interrupt at line 0
+    sta RASTER                  // Interrupt at line 1
 
     lda CIAICR                  // Clrflg (cia1)
     lda CI2ICR                  // Clrflg (cia2)
