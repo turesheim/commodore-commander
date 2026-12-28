@@ -1,8 +1,5 @@
 #importonce
 
-.const EASY = 0
-.const NORMAL = 1
-.const HARD = 2
 difficulty: .byte NORMAL
 selectorHeld: .byte 0
 numberHeld: .byte 0
@@ -140,7 +137,25 @@ prepare_gravity:
     bne !store+
     ldx difficulty
     cpx #NORMAL
-    beq !store+
+    bne !fixed+
+    ldx CurrentLevel
+    cpx #4
+    bcs !store+
+    // Over ten ticks apply 17, 18 or 19 units of gravity on levels 1–3.
+    lda gravityPhase
+    clc
+    adc gravityReduction,x
+    cmp #10
+    bcc !full+
+    sbc #10
+    sta gravityPhase
+    lda #Gravity-1
+    bne !store+
+!full:
+    sta gravityPhase
+    lda #Gravity
+    bne !store+
+!fixed:
     lda gravityPhase
     eor #1
     sta gravityPhase
@@ -150,13 +165,20 @@ prepare_gravity:
     sta frameGravity
     rts
 
+gravityReduction: .byte 0,3,2,1
+
 // Signed displacement in sixteenths. Retain the swept collision limit.
 scale_travel:
     ldy mode
     bne !done+
     ldy difficulty
     cpy #NORMAL
+    bne !scale+
+    ldy CurrentLevel
     beq !done+
+    cpy #4
+    bcs !done+
+!scale:
     cmp #0
     bpl !positive+
     eor #$ff
@@ -169,6 +191,25 @@ scale_travel:
 !done:
     rts
 !positive:
+    ldy difficulty
+    cpy #NORMAL
+    bne !fixed+
+    // Round to the nearest sixteenth, symmetrically in both directions.
+    // The velocity clamp bounds the index. Keep division out of the IRQ.
+    tay
+    lda CurrentLevel
+    cmp #2
+    beq !second+
+    bcs !third+
+    lda travel85,y
+    rts
+!second:
+    lda travel90,y
+    rts
+!third:
+    lda travel95,y
+    rts
+!fixed:
     sta travelMagnitude
     lsr
     lsr
@@ -189,3 +230,8 @@ scale_travel:
     rts
 travelMagnitude: .byte 0
 travelQuarter: .byte 0
+
+.const TravelSteps = max(MaxHorizontalVelocity, MaxVerticalVelocity) + 1
+travel85: .fill TravelSteps, floor((i*17+10)/20)
+travel90: .fill TravelSteps, floor((i*18+10)/20)
+travel95: .fill TravelSteps, floor((i*19+10)/20)

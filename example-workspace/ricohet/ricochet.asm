@@ -160,6 +160,10 @@ well_done_text:
     .text "well done"
     .byte $ff
 
+.const EASY = 0
+.const NORMAL = 1
+.const HARD = 2
+
 .const LEVEL_PENDING_NONE          = $00
 .const LEVEL_PENDING_SHOW_MESSAGE  = $01
 .const LEVEL_PENDING_ADVANCE       = $02
@@ -527,6 +531,7 @@ start_game:
     lda #0
     sta demoPage
     sta gravityPhase
+    sta wHudLives+1
     sta wHudScore+2
     sta wHudScore
     sta wHudScore+1

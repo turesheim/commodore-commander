@@ -78,12 +78,16 @@ for the rest of the game.
 | Key | Difficulty | Ball speed | Final score |
 | --- | --- | --- | --- |
 | 1 | Easy | 75% | Half, rounded down |
-| 2 | Normal (default) | 100% | Unchanged |
+| 2 | Normal (default) | 85%, 90%, 95%, then 100% from level 4 | Unchanged |
 | 3 | Hard | 125%, capped at seven pixels per axis per frame | Double |
+
+On Easy and Normal, the paddle catches balls up to two pixels beyond each
+edge. You earn an extra life for every level you clear, including level 10.
+All three difficulties award an extra life every 50 points during play.
 
 After the last life, *Gravity* plays once. The playfield then shows the raw
 score, difficulty modifier and a counter that starts at zero. Only the final
-total can set a high score. Extra lives still use the points earned during play.
+total can set a high score.
 
 ## High scores
 

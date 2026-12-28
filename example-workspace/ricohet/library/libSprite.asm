@@ -474,7 +474,7 @@ ball_lost_primary:
     jsr gameUpdateLives
 
     lda wHudLives
-    cmp #$00
+    ora wHudLives+1
     // We're not done yet, so continue the game
     beq !+
     jmp reset_game_not_finished
@@ -491,6 +491,7 @@ reset_game_not_finished:
     jsr reset_level_ball
     // Cue the player before the next launch, unless the game just ended
     lda wHudLives
+    ora wHudLives+1
     beq @skip_ready_text
     LIBSCREEN_TIMED_TEXT(get_ready_text)
 @skip_ready_text:
@@ -1040,11 +1041,26 @@ paddleSumHi: .byte 0
 // Carry set when the ball at temp2 overlaps the paddle at A.
 paddle_overlap:
     sta contactPaddleX
+    // Extend just the catch area on Easy and Normal. Keep the visible
+    // centre for spin, rebound angles and magnetic capture.
+    lda mode
+    bne !exact+
+    lda difficulty
+    cmp #HARD
+    beq !exact+
+    lda temp2
+    clc
+    adc #BallOffset-2
+    sta temp1
+    adc #BallWidth+4
+    jmp !test+
+!exact:
     lda temp2
     clc
     adc #BallOffset
     sta temp1
     adc #BallWidth
+!test:
     cmp contactPaddleX
     bcc !miss+
     beq !miss+
@@ -1393,13 +1409,16 @@ advance_level:
     inc CurrentLevel
     lda CurrentLevel
     cmp #NumberOfLevels+1
-    bne load_level
-        // Start with Level #1 again
-        lda #$01
-        sta CurrentLevel
-        // The loader resets sprite effects. Show the award on the new screen.
-        jsr load_level
-        jmp award_extra_life
+    bne !load+
+    lda #1
+    sta CurrentLevel
+!load:
+    // Load first so the new screen keeps the extra-life sparkles.
+    lda difficulty
+    cmp #HARD
+    beq load_level
+    jsr load_level
+    jmp award_extra_life
 load_level:
     ldx CurrentLevel
     jsr load_level_screen

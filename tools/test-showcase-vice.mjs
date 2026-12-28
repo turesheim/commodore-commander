@@ -335,7 +335,10 @@ function gameplay() {
   }
   const transitions = [2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2]; // Include wraparound and the next level.
   for (let i = 0; i < transitions.length; i++) {
+    set('difficulty', i === 0 ? '00' : i === 8 ? '02' : '01');
     run('advance_level');
+    read('wHudLives');
+    if (i === 3) commands.push('m 058c 058e');
     read('CurrentLevel');
     read('BrickCount');
     read('livesSparkleTicks');
@@ -356,8 +359,10 @@ function gameplay() {
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
   }
   assert.deepEqual(values(address('CurrentLevel')), transitions);
-  assert.deepEqual(values(address('livesSparkleTicks')), transitions.map(level => level === 1 ? 32 : 0),
-    'Only the wraparound awards an extra life after loading');
+  assert.deepEqual(values(address('livesSparkleTicks')), transitions.map((_, i) => i === 8 ? 0 : 32),
+    'Easy and Normal award one life, including on wraparound');
+  assert.deepEqual(values(address('wHudLives')), [7, 8, 9, 0x10, 0x11, 0x12, 0x13, 0x14, 0x14, 0x15, 0x16]);
+  assert.deepEqual([0, 1, 2].map(i => values('058c', i)[0]), [...Buffer.from('010')]);
   assert.deepEqual(values(address('BrickCount')), [69, 48, 101, 55, 84, 81, 56, 50, 84, 55, 69]);
   assert.deepEqual(values(address('StartingXPosition')), [116]);
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
@@ -557,6 +562,19 @@ function physics() {
     call('measure_paddle_motion', 'check_paddle_collision');
     expect('paddle hit at ' + x + ', motion ' + movement, first, x, contactY, speed, -60);
   }
+  set(address('paddleSpin'), 0);
+  for (const difficulty of [0, 1, 2]) {
+    set(address('difficulty'), difficulty);
+    for (const x of [80, 81, 82, 83, 125, 126, 127, 128]) {
+      history(1, x, 225);
+      ball(1, x, 229, 0, 64, 0, 0, 0);
+      call('check_paddle_collision');
+      const margin = difficulty === 2 ? 0 : 2;
+      const caught = x >= 83 - margin && x <= 125 + margin;
+      expect('paddle margin ' + difficulty + ' at ' + x, address('SpriteMem', 11), caught ? -60 : 64);
+    }
+  }
+  set(address('difficulty'), 1);
   // Move the bat farther than a half-width while the ball crosses its
   // surface. The crossing happens one sixth or halfway through the tick.
   function movingCatch(label, from, to, x, before, speed) {
@@ -911,6 +929,25 @@ function physics() {
     expect('positive travel ' + level, first, 100 + travel);
   }
   set(address('difficulty'), 1);
+  for (const [level, units] of [[1, 17], [2, 18], [3, 19], [4, 20], [10, 20]]) {
+    set(address('CurrentLevel'), level);
+    set(address('gravityPhase'), 0);
+    for (const sign of [-1, 1]) {
+      history(1, 100, 100);
+      ball(1, 100, 100, sign * 80, 0, 0, 0, 0);
+      call(...Array(4).fill('move_horizontally'));
+      expect('normal travel on level ' + level, first, 100 + sign * units);
+    }
+    call(...Array(10).fill(['prepare_gravity', 'move_vertically']).flat());
+    expect('normal gravity on level ' + level, address('SpriteMem', 11), units);
+  }
+  set(address('CurrentLevel'), 0);
+  set(address('wHudLives'), 1, 1);
+  set(address('BallCount'), 1);
+  call('ball_lost');
+  expect('100 lives remains playable', address('wHudLives'), 0, 1);
+  expect('still playing after life 101', address('mode'), 0);
+  set(address('textTimer'), 0, 0);
   // Simulate the right mouse button on CIA1, including a held press.
   set('dc03', 1);
   set('dc01', 0);
