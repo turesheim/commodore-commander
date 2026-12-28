@@ -1,4 +1,7 @@
-import { type CommodoreScreenDocument as Screen, parseScreenDocument, screenFileData } from './commodore-screen-format';
+import {
+  COMMODORE_SCREEN_MAX_COLUMNS, COMMODORE_SCREEN_MAX_ROWS,
+  type CommodoreScreenCell, type CommodoreScreenDocument as Screen, parseScreenDocument, screenFileData
+} from './commodore-screen-format';
 
 export interface CellPosition {
   column: number;
@@ -8,6 +11,17 @@ export interface CellPosition {
 export interface ScreenArea extends CellPosition {
   width: number;
   height: number;
+}
+
+interface ScreenBlock {
+  width: number;
+  height: number;
+  cells: CommodoreScreenCell[];
+}
+
+export interface ScreenSelection extends ScreenArea {
+  // Only pasted selections restore the cells underneath when moved.
+  underlay?: ScreenBlock;
 }
 
 export function areaBetween(a: CellPosition, b: CellPosition): ScreenArea {
@@ -41,32 +55,83 @@ export function colorizeArea(screen: Screen, area: ScreenArea, color: number): S
   return { ...screen, cells };
 }
 
-export function moveArea(screen: Screen, area: ScreenArea, target: CellPosition): Screen {
-  const cells = screen.cells.slice();
-  const stride = screen.geometry.columns;
-  const destination = dragArea(screen, area, area, target);
-  // Always read from the original, including when the two rectangles overlap.
+function copyArea(screen: Screen, area: ScreenArea): ScreenBlock {
+  const cells: CommodoreScreenCell[] = [];
   for (let y = 0; y < area.height; y++) {
-    for (let x = 0; x < area.width; x++) {
-      const from = (area.row + y) * stride + area.column + x;
-      const to = (destination.row + y) * stride + destination.column + x;
-      if (!containsCell(destination, { row: area.row + y, column: area.column + x })) {
-        cells[from] = { ...screen.cells[from], character: 32 };
-      }
-      cells[to] = screen.cells[from];
-    }
+    const start = (area.row + y) * screen.geometry.columns + area.column;
+    cells.push(...screen.cells.slice(start, start + area.width));
+  }
+  return { width: area.width, height: area.height, cells };
+}
+
+const clipboardFormat = 'commodore-commander.screen-selection';
+
+export function serializeSelection(screen: Screen, area: ScreenArea): string {
+  return JSON.stringify({ format: clipboardFormat, ...copyArea(screen, area) });
+}
+
+export function parseSelection(text: string): ScreenBlock | undefined {
+  // Bound parsing of external clipboard data even for the largest supported screen.
+  if (text.length > 100 + 32 * COMMODORE_SCREEN_MAX_COLUMNS * COMMODORE_SCREEN_MAX_ROWS) return undefined;
+  try {
+    const { format, width, height, cells } = JSON.parse(text);
+    if (format !== clipboardFormat ||
+        !Number.isInteger(width) || width < 1 || width > COMMODORE_SCREEN_MAX_COLUMNS ||
+        !Number.isInteger(height) || height < 1 || height > COMMODORE_SCREEN_MAX_ROWS ||
+        !Array.isArray(cells) || cells.length !== width * height ||
+        !cells.every(cell => cell && Number.isInteger(cell.character) && cell.character >= 0 && cell.character <= 255 &&
+          Number.isInteger(cell.color) && cell.color >= 0 && cell.color <= 15)) return undefined;
+    return { width, height, cells: cells.map(({ character, color }) => ({ character, color })) };
+  } catch {
+    return undefined;
+  }
+}
+
+function writeBlock(screen: Screen, position: CellPosition, block: ScreenBlock): Screen {
+  const cells = screen.cells.slice();
+  for (let y = 0; y < block.height; y++) {
+    const start = (position.row + y) * screen.geometry.columns + position.column;
+    for (let x = 0; x < block.width; x++) cells[start + x] = block.cells[y * block.width + x];
   }
   return { ...screen, cells };
 }
 
+interface AreaEdit {
+  document: Screen;
+  selection: ScreenSelection;
+}
+
+export function pasteArea(screen: Screen, block: ScreenBlock, target: CellPosition): AreaEdit | undefined {
+  if (block.width > screen.geometry.columns || block.height > screen.geometry.rows) return undefined;
+  const origin = { column: 0, row: 0, width: block.width, height: block.height };
+  const area = dragArea(screen, origin, origin, target);
+  return {
+    document: writeBlock(screen, area, block),
+    selection: { ...area, underlay: copyArea(screen, area) }
+  };
+}
+
+export function moveArea(screen: Screen, area: ScreenSelection, target: CellPosition): AreaEdit {
+  // Lift the whole rectangle before writing, even for overlapping moves.
+  const block = copyArea(screen, area);
+  if (area.underlay) {
+    return pasteArea(writeBlock(screen, area, area.underlay), block, target)!;
+  }
+  const destination = dragArea(screen, area, area, target);
+  const cleared = writeBlock(screen, area, {
+    ...block, cells: block.cells.map(cell => ({ ...cell, character: 32 }))
+  });
+  return { document: writeBlock(cleared, destination, block), selection: destination };
+}
+
 export interface ScreenEditState extends CellPosition {
   document: Screen;
-  selection?: ScreenArea;
+  selection?: ScreenSelection;
 }
 
 interface Snapshot extends CellPosition {
   content: string;
-  selection?: ScreenArea;
+  selection?: ScreenSelection;
 }
 
 // Store just the file contents. Linked font previews change outside the editor.

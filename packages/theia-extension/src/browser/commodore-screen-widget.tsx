@@ -2,8 +2,8 @@ import { drawCells, type DrawingTool, type PaintMode, type ScreenBrush } from '.
 import { relativeAssetPath } from './asset-move';
 import * as React from 'react';
 import {
-  areaBetween, colorizeArea, containsCell, dragArea, moveArea, ScreenHistory,
-  type CellPosition, type ScreenArea, type ScreenEditState
+  areaBetween, colorizeArea, containsCell, dragArea, moveArea, parseSelection, pasteArea, serializeSelection, ScreenHistory,
+  type CellPosition, type ScreenArea, type ScreenEditState, type ScreenSelection
 } from '../common/screen-editing';
 
 import {
@@ -146,7 +146,7 @@ export class CommodoreScreenWidget extends ReactWidget {
   protected resourceUri: URI | undefined;
   protected document = createDefaultScreenDocument();
   private readonly history = new ScreenHistory();
-  private selection?: ScreenArea;
+  private selection?: ScreenSelection;
   private selecting = false;
   private tool: DrawingTool | 'text' = 'pencil';
   private paintMode: PaintMode = 'both';
@@ -202,6 +202,12 @@ export class CommodoreScreenWidget extends ReactWidget {
     this.title.iconClass = codicon('layout');
     this.title.closable = true;
     this.addClass('cc-screen-editor');
+    // Chromium may target the document body when a canvas has focus.
+    const owner = this.node.ownerDocument;
+    for (const type of ['copy', 'paste'] as const) {
+      owner.addEventListener(type, this.handleClipboard, true);
+      this.toDispose.push({ dispose: () => owner.removeEventListener(type, this.handleClipboard, true) });
+    }
     this.toDispose.push(this.fileService.onDidFilesChange(event => {
       const uri = this.fontUri();
       if (uri && event.contains(uri)) void this.refreshFont();
@@ -316,7 +322,7 @@ export class CommodoreScreenWidget extends ReactWidget {
     this.applyDocument(state.document);
   }
 
-  protected markChanged(document: CommodoreScreenDocument, selection?: ScreenArea): void {
+  protected markChanged(document: CommodoreScreenDocument, selection?: ScreenSelection): void {
     const next = normalizeScreenDocument(document);
     const changed = this.history.record(this.editState(), next);
     this.selection = selection;
@@ -355,8 +361,29 @@ export class CommodoreScreenWidget extends ReactWidget {
 
   private moveSelection(target: ScreenArea): void {
     if (!this.selection) return;
-    this.markChanged(moveArea(this.document, this.selection, target), target);
+    const edit = moveArea(this.document, this.selection, target);
+    this.markChanged(edit.document, edit.selection);
   }
+
+  private readonly handleClipboard = (event: ClipboardEvent): void => {
+    const owner = this.node.ownerDocument;
+    const target = event.target === owner.body ? owner.activeElement : event.target;
+    if (!this.loaded || !event.clipboardData || event.defaultPrevented ||
+        !(target instanceof HTMLElement) || !this.node.contains(target) ||
+        target.isContentEditable || target.closest('input, textarea, select')) return;
+    if (event.type === 'copy') {
+      if (!this.selection || owner.getSelection()?.isCollapsed === false) return;
+      event.clipboardData.setData('text/plain', serializeSelection(this.document, this.selection));
+    } else {
+      const block = parseSelection(event.clipboardData.getData('text/plain'));
+      if (!block) return;
+      const edit = pasteArea(this.document, block, { column: this.cursorColumn, row: this.cursorRow });
+      if (edit) this.markChanged(edit.document, edit.selection);
+      else this.messageService.warn('The copied area is larger than this screen.');
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   protected withFilenameDerivedName(
     document: CommodoreScreenDocument,
@@ -1185,7 +1212,10 @@ export class CommodoreScreenWidget extends ReactWidget {
           <span>row {this.cursorRow + 1}, col {this.cursorColumn + 1}</span>
           <span>{this.selecting ? 'Select area' : tool[2]}</span>
           {!this.selecting && <span>{tool[3]}</span>}
-          {this.selection && <span>{this.selection.width} × {this.selection.height} · Drag inside to move</span>}
+          {this.selection && <span>
+            {this.selection.width} × {this.selection.height} · {this.selection.underlay
+              ? 'Drag to position copy' : 'Drag to move or copy and paste to duplicate'}
+          </span>}
         </div>
         <div style={{ ...toolRowStyle, alignItems: 'center' }}>
           <button style={iconButtonStyle} title='Undo' aria-label='Undo'
@@ -1239,7 +1269,7 @@ export class CommodoreScreenWidget extends ReactWidget {
             {[1, 2, 3, 4, 6, 8].map(scale => <option key={scale} value={scale}>{scale * 100}%</option>)}
           </select>
         </div>
-        <div style={{ overflow: 'auto', maxWidth: '100%' }}>
+        <div style={{ overflow: 'auto', maxWidth: '100%', position: 'relative' }}>
           <ScreenCanvas
             brush={this.brush}
             onPlaceCursor={cell => {
@@ -1780,7 +1810,7 @@ interface ScreenCanvasProps {
   readonly grid: boolean;
   readonly onDraw: (document: CommodoreScreenDocument, cell: CellPosition) => void;
   readonly selecting: boolean;
-  readonly selection?: ScreenArea;
+  readonly selection?: ScreenSelection;
   readonly onSelect: (area?: ScreenArea) => void;
   readonly onMoveSelection: (target: ScreenArea) => void;
   readonly document: CommodoreScreenDocument;
@@ -1798,7 +1828,7 @@ interface CanvasGesture {
   start: CellPosition;
   end: CellPosition;
   document: CommodoreScreenDocument;
-  source?: ScreenArea;
+  source?: ScreenSelection;
   drawing?: CommodoreScreenDocument;
   brush?: ScreenBrush;
 }
@@ -1828,14 +1858,28 @@ function ScreenCanvas(props: ScreenCanvasProps): React.ReactElement {
   const width = screenCanvasWidth(props.document);
   const height = screenCanvasHeight(props.document);
 
+  const selection = React.useMemo(() => drag && !drag.drawing ? gestureArea(drag) : props.selection,
+    [drag, props.selection]);
+  const outline = selection ?? {
+    column: drag?.end.column ?? props.cursorColumn, row: drag?.end.row ?? props.cursorRow, width: 1, height: 1
+  };
+  const outlineRef = React.useRef<HTMLDivElement>(null);
+
   React.useEffect(() => {
     if (!canvasRef.current) return;
-    const selection = drag && !drag.drawing ? gestureArea(drag) : props.selection;
-    const preview = drag?.source && selection ? moveArea(props.document, drag.source, selection)
+    const preview = drag?.source && selection ? moveArea(props.document, drag.source, selection).document
       : drag?.drawing ?? props.document;
-    drawScreenCanvas(canvasRef.current, preview, drag?.end.column ?? props.cursorColumn,
-      drag?.end.row ?? props.cursorRow, selection, props.grid);
-  }, [props.document, props.cursorColumn, props.cursorRow, props.selection, props.grid, drag]);
+    drawScreenCanvas(canvasRef.current, preview, props.grid);
+  }, [props.document, props.grid, drag, selection]);
+
+  React.useEffect(() => {
+    if (drag || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const flash = outlineRef.current?.animate(
+      [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
+      { duration: 1000, iterations: Infinity }
+    );
+    return () => flash?.cancel();
+  }, [drag, outline.column, outline.row, outline.width, outline.height]);
 
   React.useEffect(() => {
     if (!drag && !props.selecting) return;
@@ -1855,6 +1899,7 @@ function ScreenCanvas(props: ScreenCanvasProps): React.ReactElement {
   }, [drag, props.selecting, props.onSelect]);
 
   return (
+    <>
     <canvas
       ref={canvasRef}
       width={width}
@@ -1928,6 +1973,15 @@ function ScreenCanvas(props: ScreenCanvasProps): React.ReactElement {
         width: `${width * props.zoom}px`
       }}
     />
+    <div ref={outlineRef} aria-hidden="true" className="cc-screen-outline" style={{
+      position: 'absolute', pointerEvents: 'none', mixBlendMode: 'difference',
+      outline: selection ? '1px dashed white' : '1px solid white',
+      left: (SCREEN_BORDER_X + outline.column * CHARACTER_WIDTH) * props.zoom,
+      top: (SCREEN_BORDER_Y + outline.row * CHARACTER_HEIGHT) * props.zoom,
+      width: outline.width * CHARACTER_WIDTH * props.zoom,
+      height: outline.height * CHARACTER_HEIGHT * props.zoom
+    }} />
+    </>
   );
 }
 
@@ -2009,9 +2063,6 @@ function glyphPaintChoiceTooltip(label: string): string {
 function drawScreenCanvas(
   canvas: HTMLCanvasElement,
   document: CommodoreScreenDocument,
-  cursorColumn: number,
-  cursorRow: number,
-  selection: ScreenArea | undefined,
   grid: boolean
 ): void {
   const context = canvas.getContext('2d');
@@ -2055,21 +2106,6 @@ function drawScreenCanvas(
     }
     context.restore();
   }
-  if (selection) {
-    const x = SCREEN_BORDER_X + selection.column * CHARACTER_WIDTH;
-    const y = SCREEN_BORDER_Y + selection.row * CHARACTER_HEIGHT;
-    const width = selection.width * CHARACTER_WIDTH;
-    const height = selection.height * CHARACTER_HEIGHT;
-    context.save();
-    context.strokeStyle = '#000';
-    context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
-    context.setLineDash([3, 2]);
-    context.strokeStyle = '#fff';
-    context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
-    context.restore();
-  } else {
-    drawCursor(context, document, cursorColumn, cursorRow);
-  }
 }
 
 function drawScreenGlyph(
@@ -2102,29 +2138,6 @@ function drawScreenGlyph(
       context.fillRect(x + bit, y + row, 1, 1);
     }
   }
-}
-
-function drawCursor(
-  context: CanvasRenderingContext2D,
-  document: CommodoreScreenDocument,
-  cursorColumn: number,
-  cursorRow: number
-): void {
-  const x = SCREEN_BORDER_X + cursorColumn * CHARACTER_WIDTH;
-  const y = SCREEN_BORDER_Y + cursorRow * CHARACTER_HEIGHT;
-  if (
-    cursorColumn < 0 ||
-    cursorColumn >= document.geometry.columns ||
-    cursorRow < 0 ||
-    cursorRow >= document.geometry.rows
-  ) {
-    return;
-  }
-  context.strokeStyle = '#FFFFFF';
-  context.lineWidth = 1;
-  context.strokeRect(x + 0.5, y + 0.5, CHARACTER_WIDTH - 1, CHARACTER_HEIGHT - 1);
-  context.strokeStyle = '#000000';
-  context.strokeRect(x + 1.5, y + 1.5, CHARACTER_WIDTH - 3, CHARACTER_HEIGHT - 3);
 }
 
 function cellFromPointerEvent(
@@ -2441,8 +2454,7 @@ function toolStyle(active: boolean, icon = false): React.CSSProperties {
 }
 
 const screenCanvasStyle: React.CSSProperties = {
-  border: '1px solid var(--theia-editorGroup-border)',
-  boxSizing: 'border-box',
+  display: 'block',
   height: 'auto',
   imageRendering: 'pixelated',
   outline: 'none'
