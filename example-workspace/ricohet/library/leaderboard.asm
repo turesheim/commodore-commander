@@ -19,7 +19,6 @@ entryRank: .byte NoPlace
 entryOffset: .byte 0
 nameSize: .byte 0
 lastKey: .byte 0
-showingScores: .byte 0
 boardTitle: .text "high scores"
 boardLabels: .text "no  name      score"
 namePrompt: .text "enter your name"

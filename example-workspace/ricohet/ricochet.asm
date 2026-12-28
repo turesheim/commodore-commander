@@ -58,6 +58,9 @@ BallFramePtr:
 .const MODE_NAME = $07
 .const MODE_CONFIRMED = $08
 .const NoPlace = $ff
+.const GuideFrames = 10 * 50
+.const GuidePage = 1
+.const ScoresPage = 2
 .const BoardFrames = 8 * 50
 
 .const MUSIC_TITLE = 1
@@ -207,6 +210,7 @@ StartingYPosition:
 introImageTimer:
     .byte 0
 
+demoPage: .byte 0               // Zero while the balls are moving
 demoFramesLeft:
     .word 0
 nextDemoLevel:
@@ -437,17 +441,35 @@ reset_demo_screen:
 demo_screen_ready:
     rts
 
-// Screen zero separates every pair of playable levels, including the wrap.
+// Animated intro -> power-up guide -> level demo -> high scores.
 advance_demo_screen:
-    ldx CurrentLevel
-    beq !level+
-    lda showingScores
-    bne !back+
-    inc showingScores
-    lda #NoPlace
-    sta entryRank
     lda #0
     sta SPENA
+    lda demoPage
+    beq !show+
+    ldx #0
+    stx demoPage
+    cmp #GuidePage
+    beq !level+
+    jmp !load+                  // Return from high scores to screen zero
+!show:
+    lda CurrentLevel
+    bne !scores+
+    lda #GuidePage
+    sta demoPage
+    lda #<GuideFrames
+    sta demoFramesLeft
+    lda #>GuideFrames
+    sta demoFramesLeft+1
+    jsr load_power_guide
+guide_ready:
+    jsr gameUpdateHighScore
+    jmp gameUpdateScore
+!scores:
+    lda #ScoresPage
+    sta demoPage
+    lda #NoPlace
+    sta entryRank
     lda #<BoardFrames
     sta demoFramesLeft
     lda #>BoardFrames
@@ -456,10 +478,6 @@ advance_demo_screen:
     result_line(20, 7, demoPrompt, 12, 3)
 board_ready:
     rts
-!back:
-    dec showingScores
-    ldx #0
-    beq !load+
 !level:
     ldx nextDemoLevel
     inc nextDemoLevel
@@ -469,8 +487,6 @@ board_ready:
     sta nextDemoLevel
 !load:
     stx CurrentLevel
-    lda #0
-    sta SPENA
     jsr load_level_screen
     jmp reset_demo_screen
 
@@ -504,7 +520,7 @@ start_game:
     lda #MODE_SERVE
     sta mode
     lda #0
-    sta showingScores
+    sta demoPage
     sta gravityPhase
     sta wHudScore+2
     sta wHudScore
@@ -533,6 +549,7 @@ start_game:
 *******************************************************************************/
 demo_input:
     lda CurrentLevel
+    ora demoPage
     beq !intro+
     jsr demo_difficulty
     bcc !fire+
@@ -568,7 +585,7 @@ demo_input_continue:
     dec demoFramesLeft+1
 !:
     dec demoFramesLeft
-    lda showingScores
+    lda demoPage
     beq !+
     rts
 !:
@@ -754,7 +771,7 @@ music_tick:
     jmp IRQROMEXIT
 
 irq_audio_done:
-    lda showingScores
+    lda demoPage
     bne !input+
     jsr publish_ball_positions
 !input:
@@ -762,7 +779,7 @@ irq_audio_done:
     sta previousPaddleX
     jsr decide_on_input         // Decide whether or not to do the paddle or demo input
 
-    lda showingScores
+    lda demoPage
     beq !+
     jmp IRQROMEXIT
 !:
@@ -921,6 +938,16 @@ irq_animation_end:
     .if (* - screenStart != 2000) .error "Expected a 40 x 25 screen"
     .byte bricks, startX, startY
 }
+
+// Keep both intro screens resident. The guide has no playable level data.
+guide_chars:
+.modify CCPack() {
+!raw:
+    CCScreen("graphics/power-ups.screen", "both", $80)
+    level_data(!raw-, 0, 0, 0)
+}
+guide_end:
+.if (* > TITLE_SCREEN_ADDR) .error "Power-up guide overlaps title screen"
 
 *=$0900 "Level Data - Intro"
 level0_chars:

@@ -51,11 +51,12 @@ function monitor(commands, cycles, verify, trueDrive = false) {
 function diskMusic() {
   const commands = ['delete 1', 'break ' + address('demo_screen_ready'), 'break ' + address('level_error'),
     'trace exec ' + address('loading_music_tick'), 'trace exec ' + address('music_tick')];
-  commands.push('break ' + address('board_ready'));
+  commands.push('break ' + address('board_ready'), 'break ' + address('guide_ready'));
   const sequence = [1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10];
   const current = address('CurrentLevel');
   for (let i = 0; i < sequence.length; i++) {
-    if (!sequence[i]) commands.push('> ' + address('demoFramesLeft') + ' 01 00', 'x');
+    // Skip the guide before each level and the scoreboard before each intro.
+    commands.push('> ' + address('demoFramesLeft') + ' 01 00', 'x');
     commands.push('> ' + address('demoFramesLeft') + ' 01 00', 'x', 'm ' + current + ' ' + current);
   }
   commands.push('quit');
@@ -154,16 +155,41 @@ function verifyLevelBuffers(cwd) {
   console.log('All eleven unpacked screens match the source cells, colour masks and level metadata');
 }
 
+function guideFire() {
+  const commands = ['delete 1', 'break ' + address('guide_ready'),
+    '> ' + address('demoFramesLeft') + ' 01 00', 'x',
+    'bsave "guide" 0 0400 07e7', 'bsave "colours" 0 d800 dbe7', 'break ' + address('demo_input'), 'x',
+    '> dc03 10', '> dc01 00', 'break ' + address('start_loop'), 'x',
+    'm ' + address('mode') + ' ' + address('mode'),
+    'm ' + address('demoPage') + ' ' + address('demoPage'), 'quit'];
+  const log = monitor(commands, 5000000, cwd => {
+    const { cells } = JSON.parse(readFileSync('example-workspace/ricohet/graphics/power-ups.screen', 'utf8'));
+    const screen = readFileSync(path.join(cwd, 'guide'));
+    const colours = readFileSync(path.join(cwd, 'colours')).map(value => value & 15);
+    assert.deepEqual(screen, Buffer.from(cells.map(cell => cell.character)));
+    assert.deepEqual(colours, Buffer.from(cells.map(cell => cell.color)));
+    for (const icon of [0x82, 0x86, 0x8a, 0x8c, 0x8e, 0xe0, 0xe2]) {
+      assert.ok(screen.includes(Buffer.from([icon, icon + 1])), 'Missing power-up glyphs ' + hex(icon, 2));
+    }
+  });
+  assert.ok(log.includes('>C:' + address('mode') + '  04'), 'Fire on guide starts serve');
+  assert.ok(log.includes('>C:' + address('demoPage') + '  00'), 'Fire dismisses guide');
+}
+
 function demoSequence() {
   const sequence = [0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 1, 0, 2];
   const commands = ['delete 1', 'break ' + address('demo_screen_ready'),
-    'trace exec ' + address('demo_input_continue'), 'break ' + address('board_ready')];
+    'trace exec ' + address('demo_input_continue'), 'break ' + address('board_ready'), 'break ' + address('guide_ready')];
   const read = name => commands.push('m ' + address(name) + ' ' + address(name));
   for (let i = 0; i < sequence.length; i++) {
-    if (i && !sequence[i]) {
+    if (i) {
       commands.push('x');
-      read('showingScores');
-      commands.push('m 047f 0489'); // HIGH SCORES at row 3, column 7
+      read('demoPage');
+      if (sequence[i]) {
+        commands.push('m d015 d015');
+      } else {
+        commands.push('m 047f 0489'); // HIGH SCORES at row 3, column 7
+      }
       if (i > 2) commands.push('> ' + address('demoFramesLeft') + ' 01 00');
     }
     if (i) commands.push('x');
@@ -198,7 +224,7 @@ function demoSequence() {
   const values = name => registers(address(name));
   assert.deepEqual(values('CurrentLevel'), [...sequence, 1]);
   assert.deepEqual(values('BallCount'), [...sequence.map(level => level ? 1 : 3), 1]);
-  assert.deepEqual(registers('d015'), sequence.map(level => level ? 0x03 : 0x0f));
+  assert.deepEqual(registers('d015'), sequence.flatMap(level => level ? [0, 0x03] : [0x0f]));
   const levels = sequence.filter(Boolean);
   assert.deepEqual(values('diskBusy'), levels.map(() => 0));
   assert.ok(values('diskPulse').every(ticks => ticks > 0), 'Expected the loading pulse during disk reads');
@@ -207,15 +233,16 @@ function demoSequence() {
   assert.deepEqual(registers('d003'), values('StartingYPosition'));
   assert.deepEqual(values('sidscore_selected_tune'), [...sequence.map(() => 1), 2]);
   const screens = log.split('>C:' + address('CurrentLevel'));
-  const frames = i => (screens[i].match(/Trace  exec/g) ?? []).length;
-  // The input that triggers a switch belongs to the new screen.
-  assert.equal(frames(1) - 1, 1000);
-  const [level, leaderboard] = screens[2].split('>C:' + address('showingScores'));
-  assert.equal(level.match(/Trace  exec/g).length, 1000);
-  assert.equal(leaderboard.match(/Trace  exec/g).length, 400);
-  assert.deepEqual(values('showingScores'), Array(11).fill(1));
+  const frames = part => (part.match(/Trace  exec/g) ?? []).length;
+  const [intro, guide] = screens[1].split('>C:' + address('demoPage'));
+  const [level, leaderboard] = screens[2].split('>C:' + address('demoPage'));
+  assert.equal(frames(intro) - 1, 1000);
+  assert.equal(frames(guide), 500);
+  assert.equal(frames(level), 1000);
+  assert.equal(frames(leaderboard), 400);
+  assert.deepEqual(values('demoPage'), sequence.slice(1).map(level => level ? 1 : 2));
   assert.equal((log.match(/>C:047f  08 09 07 08\s+20 13 03 0f/gi) ?? []).length, 11);
-  console.log('20-second intro, 20-second level, 8-second leaderboard, wraparound and fire to start passed');
+  console.log('20-second intro, 10-second guide, 20-second level, 8-second leaderboard, wraparound and fire to start passed');
 }
 
 function gameplay() {
@@ -568,9 +595,10 @@ function physics() {
   // driving the keyboard matrix before the disk loader takes over.
   const demo = address('demo_input');
   let keyboardWatch = 2;
-  function demoKey(columns) {
+  function demoKey(columns, guide = false) {
     commands.push('> c000 20 ' + demo.slice(2) + ' ' + demo.slice(0, 2) + ' 4c 00 c1');
-    set(address('CurrentLevel'), 4);
+    set(address('CurrentLevel'), guide ? 0 : 4);
+    set(address('demoPage'), guide ? 1 : 0);
     set(address('mode'), 1);
     commands.push('watch store dc00', 'g c000', '> dc01 00');
     for (const mask of [0, ...columns]) commands.push('> dc03 ' + hex(mask, 2), 'x');
@@ -579,7 +607,8 @@ function physics() {
   demoKey([8]);
   expect('held intro key does not launch', address('mode'), 1);
   for (const [level, columns] of [[0, [1]], [1, [8]], [2, [0, 1]]]) {
-    demoKey(columns);
+    demoKey(columns, level === 1);
+    expect('dismiss demo page', address('demoPage'), 0);
     expect('demo shortcut difficulty', address('difficulty'), level);
     expect('start on first level', address('CurrentLevel'), 1);
     expect('opening serve', address('mode'), 4);
@@ -803,5 +832,6 @@ busyFrames();
 intro();
 diskMusic();
 diskTurnaround();
+guideFire();
 demoSequence();
 gameplay();

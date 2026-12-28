@@ -26,11 +26,16 @@ build tasks and launches live in that folder’s `.theia` directory.
 
 ## Run the demo
 
-After the title image, the automatic paddle plays the intro for 20 seconds
-and a level for 20 seconds. The top ten scores appear for eight seconds
-before the intro returns. The intro uses three balls. Each level starts with
-one ball at the normal drop point. The sequence wraps after level ten.
-Press fire during the intro, a level demo or the leaderboard to start a game.
+After the title image, the automatic paddle plays the three-ball intro for
+20 seconds. A ten-second [power-up guide](graphics/power-ups.screen) pairs
+each power-up and speed pad with its symbol. The next level plays for
+20 seconds, starting with one ball at the
+normal drop point. The top ten scores appear for eight seconds before the
+intro returns. The sequence wraps after level ten.
+
+Press fire on any of these screens to start a game. During the guide, level
+demo or leaderboard, press **1**, **2** or **3** to start on Easy, Normal
+or Hard.
 
 1. Open [ricochet.asm](ricochet.asm). In **Run and Debug**, choose **Ricochet!**. Press **Ctrl+F5** to run or **F5** to debug. Both build first.
 2. Let the bitmap title run for about five seconds. Three animated balls
@@ -91,8 +96,8 @@ folder needs the same disk for level changes.
 - **Manual** — mount the D64 on drive 8, type `LOAD"*",8,1`, then `RUN`.
   If a level cannot load, check the disk and press fire to retry.
 
-The border pulses while the drive loads a level. The intro stays in RAM at
-`$0900`, so returning to it needs no disk access.
+The border pulses while the drive loads a level. The intro and power-up
+guide stay compressed in RAM so both can appear without disk access.
 
 To keep music playing during 1541 seeks, the game copies the compatible
 C64 KERNAL into the 8 KiB of RAM under ROM at `$E000–$FFFF` during startup.
@@ -143,6 +148,7 @@ The `CCScreen`, `CCCharset` and `CCSprite` macros read the saved files directly.
 | Editor document | Build input | Where to see the result |
 | --- | --- | --- |
 | [intro.screen](graphics/intro.screen) | Saved screen | Automatic demo after the title |
+| [power-ups.screen](graphics/power-ups.screen) | Saved screen | Power-up guide before each level demo |
 | [breakout.screen](graphics/breakout.screen) | Saved screen | First playable level |
 | [itema.charset](graphics/itema.charset) | Saved character set | Shared glyphs across all screens |
 | [paddle.sprite](graphics/paddle.sprite) and [paddle-wide.sprite](graphics/paddle-wide.sprite) | First frame | Normal and wide paddle |
@@ -166,7 +172,7 @@ is set separately in each `level_data` call in [ricochet.asm](ricochet.asm).
 
 For a first change, recolour a few cells in the intro and save.
 Changing colours leaves the collision codes intact. Keep screens at 40 × 25
-and retain all twelve ball frames. All eleven screens link to the shared character set.
+and retain all twelve ball frames. All twelve screens link to the shared character set.
 Save a glyph change to refresh the open screen previews.
 
 ## Change the sound
