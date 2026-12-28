@@ -30,9 +30,8 @@ modifiers:
 begin_tally:
     lda #MODE_TALLY
     sta mode
-    lda #$c0                    // Keep the two sidebar logo sprites
-    sta SPENA
     lda #0
+    sta SPENA
     sta $d418                   // Stop Gravity after its last beat
     sta cueFrames
     sta cueFrames+1

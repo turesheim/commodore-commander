@@ -44,7 +44,7 @@ BallFramePtr:
 *******************************************************************************/
 .const DemoBallCount = 3
 .const DemoScreenFrames = 20 * 50 // PAL raster interrupts per intro or level
-.const DemoSpriteMask = %11000000 | ((1 << (DemoBallCount + 1)) - 1) // Logo, balls and paddle
+.const DemoSpriteMask = (1 << (DemoBallCount + 1)) - 1 // Balls and paddle
 
 .const MODE_GAME  = $00     // Actually play the game
 .const MODE_INTRO = $01     // Show intro screen and demo mode
@@ -280,33 +280,6 @@ initialize:
     sta SPRITE0PTR+2            // Sprite #2 - ball #2
     sta SPRITE0PTR+3            // Sprite #3 - ball #3
 
-/*
-    Itema Logo Sprites
-*/
-    lda #itemaLogoSwoosh/64
-    sta SPRITE0PTR+6            // Sprite #6
-    lda #itemaLogoBall/64
-    sta SPRITE0PTR+7            // Sprite #7
-
-    // Set MSB for sprite 6 and 7
-    lda MSIGX
-    ora #%11000000
-    sta MSIGX
-
-    // Position both sprites overlapping
-    lda #$02
-    sta SP0X+$0C
-    sta SP0X+$0E
-    lda #$d7
-    sta SP0Y+$0C
-    sta SP0Y+$0E
-
-    // Set colors for the sprites in the Itema logo
-    lda #$0f
-    sta SP0COL+6
-    lda #$0a
-    sta SP0COL+7
-
 	/*
 	    Set character set pointer to our custom set, turn off
 	    multicolor for characters
@@ -473,7 +446,7 @@ advance_demo_screen:
     inc showingScores
     lda #NoPlace
     sta entryRank
-    lda #$c0
+    lda #0
     sta SPENA
     lda #<BoardFrames
     sta demoFramesLeft
@@ -519,7 +492,7 @@ initialize_game_variables:
     jsr paddle_disable_wide_silent
     lda #$01
     sta BallCount               // We start with only one ball
-    lda #%11000011              // Disable the balls we are not using
+    lda #%00000011              // Disable the balls we are not using
     sta SPENA
     jsr reset_sprite_data
     lda #LEVEL_PENDING_NONE
