@@ -297,6 +297,7 @@ rts
 // A is a signed velocity in sixteenths. At the seven-pixel cap the
 // largest possible sum is 112 + 15 = 127, even with a full remainder.
 .macro integrate(position, fraction) {
+    jsr scale_travel
     clc
     adc fraction,x
     tay
@@ -352,7 +353,7 @@ move_vertically:
     adc SpriteMem + ya,x
     saturate_velocity()
     clc
-    adc #Gravity
+    adc frameGravity
     saturate_velocity()
     jsr store_yv
     integrate(yl, fracY)
@@ -471,20 +472,10 @@ ball_lost_primary:
 
     lda #MODE_END
     sta mode
-    lda newHighScore
-    beq ordinary_game_over
-    LIBSCREEN_TIMED_TEXT(high_score_text)
-    set_text_timer(HIGH_SCORE_FRAMES)
-    lda #MUSIC_HIGH_SCORE
-    bne play_ending
-
-ordinary_game_over:
     LIBSCREEN_TIMED_TEXT(game_over_text)
     set_text_timer(GAME_OVER_FRAMES)
     lda #MUSIC_GAME_OVER
-play_ending:
     jsr Score.init
-    jsr gameUpdateHighScore
 reset_game_not_finished:
     jsr reset_level_ball
     // Cue the player before the next launch, unless the game just ended
@@ -1387,7 +1378,6 @@ rts
 /*
     All the stuff that happens after a brick is removed:
     - Update score with one point
-    - Potentially update high score
     - Add an extra life if another 50 points has been reached
     - Load next level if done with all the bricks
 */
@@ -1408,7 +1398,6 @@ brick_updates:
 !single:
     jsr gameUpdateScore
     //jsr gameUpdateBricks        // XXX: For debugging
-    jsr gameUpdateHighScore
     lda BrickCount
     // Advance level if we have hit all the bricks
     bne end_brick_updates

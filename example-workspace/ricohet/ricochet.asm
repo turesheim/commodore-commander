@@ -53,6 +53,9 @@ BallFramePtr:
 
 .const MODE_SERVE = $04     // Opening fanfare before the first ball
 
+.const MODE_TALLY = $05
+.const MODE_RESULT = $06
+
 .const MUSIC_TITLE = 1
 .const MUSIC_SERVE = 2
 .const MUSIC_GAME_OVER = 3
@@ -160,6 +163,8 @@ well_done_text:
 #import "library/libSprite.asm"
 #import "library/libInput.asm"
 #import "library/libScreen.asm"
+#import "library/difficulty.asm"
+#import "library/results.asm"
 
 
 /*******************************************************************************
@@ -437,6 +442,7 @@ reset_demo_screen:
     jsr reset_level_ball
     jmp !publish+
 !intro:
+    jsr draw_selector
     lda #DemoBallCount
     sta BallCount
     jsr reset_sprite_data
@@ -503,7 +509,8 @@ start_game:
     lda #MODE_SERVE
     sta mode
     lda #0
-    sta newHighScore
+    sta gravityPhase
+    sta wHudScore+2
     sta wHudScore
     sta wHudScore+1
     jsr initialize_game_variables
@@ -529,6 +536,16 @@ start_game:
    paddle offset to get a bit of an angle.
 *******************************************************************************/
 demo_input:
+    lda CurrentLevel
+    beq !intro+
+    jsr demo_difficulty
+    bcc !fire+
+    stx difficulty
+    lda #0                      // Let the first fire press select the controller
+    beq start_with_controller
+!intro:
+    jsr select_difficulty
+!fire:
     // The button that starts the game selects the controller until game over.
     lda CIAPRB
     eor #$ff
@@ -604,6 +621,14 @@ decide_on_input:
  PLAYER/PADDLE INPUT
 *******************************************************************************/
 paddle_input:
+    lda controlButton
+    bne !chosen+
+    lda CIAPRB
+    eor #$ff
+    and #(MouseFire | PaddleFire)
+    beq read_controller
+    sta controlButton
+!chosen:
     lda CIAPRB
     and controlButton
     bne read_controller
@@ -613,8 +638,8 @@ paddle_input:
 read_controller:
     lda SIDPOTX
     ldx controlButton
-    cpx #MouseFire
-    beq mouse_input
+    cpx #PaddleFire
+    bne mouse_input               // Keyboard starts default to the 1351
     eor #$ff                    // Paddles report an absolute, reversed position
     jmp handle_paddle_bounds
 
@@ -714,6 +739,12 @@ irq_1:
     // interrupt is not allowed to start while processing the current.
     asl VICIRQ
 
+    lda mode
+    cmp #MODE_TALLY
+    bcc music_tick
+    jsr result_tick
+    jmp IRQROMEXIT
+
 music_tick:
     jsr Score.play              // Advance music and queued effects once per frame
     lda mode
@@ -791,10 +822,11 @@ check_mode_end:
     cmp #MODE_END
     bne start_loop
 
-    jsr start_intro_sequence
+    jsr begin_tally
     jmp IRQROMEXIT
 
     start_loop:
+    jsr prepare_gravity
 
     lda bFireButtonPressed
     beq paddle_default_color
@@ -867,6 +899,7 @@ animation_loop:
         bne !+
         jsr check_ball_collisions
     !:
+    jsr pulse_pickups
 irq_animation_end:
         // IRQ entry already acknowledged this frame. Keep any tick pending after a level change.
         jmp IRQROMEXIT          // set flag and end

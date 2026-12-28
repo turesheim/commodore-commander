@@ -227,7 +227,11 @@ function gameplay() {
     cue();
     resume(loop);
     cue();
+    const results = stopAt('start_intro_sequence');
     commands.push('x');
+    cue();
+    read('wHudHiScore');
+    resume(results);
     cue();
   }
   cue();
@@ -266,7 +270,7 @@ function gameplay() {
   cue();
   finish(replay, true);
   commands.push('quit');
-  const log = monitor(commands, 65000000);
+  const log = monitor(commands, 95000000);
   function values(addr, offset = 0) {
     const pattern = new RegExp('>C:' + addr + '  (?:[0-9a-f]{2} ){' + offset + '}([0-9a-f]{2})', 'gi');
     return Array.from(log.matchAll(pattern), m => parseInt(m[1], 16));
@@ -275,11 +279,12 @@ function gameplay() {
   assert.deepEqual(values(address('BrickCount')), [67, 48, 101, 55, 84, 81, 56, 50, 84, 55, 67]);
   assert.deepEqual(values(address('StartingXPosition')), [116]);
   assert.deepEqual(values(address('StartingXPosition'), 1), [79]);
-  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 1, 2, 5, 4, 4, 1]);
+  assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 3, 1, 2, 5, 3, 3, 4, 1]);
+  assert.deepEqual(values(address('wHudHiScore')), [1, 2]);
   assert.deepEqual(values(address('sfx_claim'), 3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 11, 11, 0, 8, 6]);
-  const counts = [3, 1, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 3, 1, 1, 1, 1, 3];
+  const counts = [3, 1, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 0, 3, 1, 1, 1, 1, 0, 3];
   assert.deepEqual(values(address('BallCount')), counts);
-  assert.deepEqual(values('d015'), counts.map(n => 0xc0 | (2 << n) - 1));
+  assert.deepEqual(values('d015'), counts.map(n => n ? 0xc0 | (2 << n) - 1 : 0xc0));
   console.log('Level transitions, ball counts, sprite masks, music cues and sound effects passed');
 }
 
@@ -461,6 +466,152 @@ function physics() {
   expect('space below lives stays clear', hex(0x400 + 40 * 10 + 28), ...Array(9).fill(0x20));
   expect('eight doubled hits and three singles', address('wHudScore'), 0x19, 0);
   expect('only one brick consumed per hit', address('BrickCount'), 9);
+
+  for (const [level, travel, gravity] of [[0, 3, 3], [1, 4, 4], [2, 5, 5]]) {
+    set(address('difficulty'), level);
+    set(address('gravityPhase'), 0);
+    set(address('SpriteIndex'), 1);
+    history(1, 100, 100);
+    ball(1, 100, 100, -64, 0, 0, 0, 0);
+    call('prepare_gravity', 'move_horizontally', 'move_vertically', 'prepare_gravity', 'move_vertically');
+    expect('travel and gravity ' + level, first, 100 - travel, 100, -64, gravity);
+    ball(1, 100, 100, 64, 0, 0, 0, 0);
+    call('move_horizontally');
+    expect('positive travel ' + level, first, 100 + travel);
+  }
+  set(address('difficulty'), 1);
+  // Simulate the right mouse button on CIA1, including a held press.
+  set('dc03', 1);
+  set('dc01', 0);
+  call('select_difficulty', 'select_difficulty');
+  expect('one selection per press', address('difficulty'), 2);
+  expect('hard marker', hex(0x400 + 14 * 40 + 8), 62);
+  set('dc03', 0);
+  call('select_difficulty');
+  set('dc03', 1);
+  call('select_difficulty');
+  expect('wrap to easy', address('difficulty'), 0);
+  set('dc03', 0);
+  call('select_difficulty');
+
+  // Drive the active-low inputs after each CIA keyboard column selection.
+  // Each scan starts with the unconnected port and ends on the paddle column.
+  const select = address('select_difficulty');
+  commands.push('watch store dc00', '> c000 20 ' + select.slice(2) + ' ' + select.slice(0, 2) + ' 4c 00 c1');
+  function scan(label, columns, expected) {
+    commands.push('g c000', '> dc01 00');
+    for (const mask of [0, ...columns, 0]) commands.push('> dc03 ' + hex(mask, 2), 'x');
+    expect(label, address('difficulty'), expected);
+    expect(label + ' marker', hex(0x400 + (12 + expected) * 40 + 8), 62);
+  }
+  const release = expected => scan('release', [0, 0, 0], expected);
+  scan('up with left shift wraps', [128, 128], 2);
+  scan('held up stays put', [128, 128], 2);
+  release(2);
+  scan('down wraps', [128, 0, 0], 0);
+  release(0);
+  scan('right', [4, 0, 0], 1);
+  release(1);
+  scan('left with right shift', [4, 0, 16], 0);
+  release(0);
+  scan('key 3', [0, 0, 1], 2);
+  scan('key 1', [0, 1], 0);
+  scan('key 2', [0, 8], 1);
+  commands.push('delete 2');
+
+  // Enter the demo input path with a level already on screen. Stop
+  // driving the keyboard matrix before the disk loader takes over.
+  const demo = address('demo_input');
+  function demoKey(columns) {
+    commands.push('> c000 20 ' + demo.slice(2) + ' ' + demo.slice(0, 2) + ' 4c 00 c1');
+    set(address('CurrentLevel'), 4);
+    set(address('mode'), 1);
+    commands.push('watch store dc00', 'g c000', '> dc01 00');
+    for (const mask of [0, ...columns]) commands.push('> dc03 ' + hex(mask, 2), 'x');
+    commands.push('> dc03 00', 'delete 2', 'x');
+  }
+  demoKey([8]);
+  expect('held intro key does not launch', address('mode'), 1);
+  for (const [level, columns] of [[0, [1]], [1, [8]], [2, [0, 1]]]) {
+    demoKey(columns);
+    expect('demo shortcut difficulty', address('difficulty'), level);
+    expect('start on first level', address('CurrentLevel'), 1);
+    expect('opening serve', address('mode'), 4);
+    expect('controller pending', address('controlButton'), 0);
+    const button = level === 1 ? 4 : 16;
+    set('dc03', button);
+    set('dc01', 0);
+    call('paddle_input');
+    expect('first button chooses controller', address('controlButton'), button);
+    set('dc03', 0);
+  }
+
+  for (const [level, raw, total, frames] of [
+    [0, 0x15, 0x07, 8], [1, 0x15, 0x15, 16], [2, 0x15, 0x30, 16],
+    [0, 0x01, 0, 1], [2, 0x9999, 0x19998, 130]
+  ]) {
+    const label = 'difficulty ' + level + ' score ' + raw.toString(16);
+    set(address('difficulty'), level);
+    set(address('wHudScore'), raw, raw >> 8, 0);
+    set(address('wHudHiScore'), 0x10, 0, 0);
+    set('0400', 0xf0);
+    set('0441', 0xf1);
+    call('begin_tally');
+    expect(label + ' border', '0400', 0xf0);
+    expect(label + ' sidebar', '0441', 0xf1);
+    expect(label + ' starts at zero', hex(0x400 + 40 * 15 + 16), 48, 48, 48, 48);
+    for (let i = 0; i < frames; i += 60) call(...Array(Math.min(60, frames - i)).fill('count_points'));
+    expect(label, address('wHudScore'), total, total >> 8, total >> 16);
+    const record = Math.max(total, 0x10);
+    expect(label + ' record', address('wHudHiScore'), record, record >> 8, record >> 16);
+    expect(label + ' finished', address('mode'), 6);
+    const digits = total.toString(16).padStart(4, '0');
+    expect(label + ' displayed', hex(0x400 + 40 * 15 + 20 - digits.length), ...Buffer.from(digits));
+  }
+  set(address('difficulty'), 1);
+  set(address('mode'), 0);
+  // Row eight crosses a page boundary when looking up the original colours.
+  const offset = 8 * 40 + 2;
+  const colours = hex(0xd800 + offset);
+  const original = [1, 1, 13, 13, 4, 4, 7, 7, 5, 5, 2, 2];
+  set(address('CurrentLevel'), 1);
+  set(address('pickupRow'), 7);
+  set(address('pickupPhase'), 0);
+  set(hex(0x400 + offset), 0x82, 0x83, 0x86, 0x87, 0x8a, 0x8b, 0x8c, 0x8d, 0x8e, 0x8f, 0x80, 0x81);
+  set(hex(0x1400 + 1000 + offset), ...original.map(c => c | 0x80));
+  set(colours, ...original);
+  set(address('textTimer'), 1, 0);
+  call('pulse_pickups');
+  expect('message pauses pulse', colours, ...original);
+  set(address('textTimer'), 0, 0);
+  const framesPerColour = 3;
+  const pass = () => call(...Array(framesPerColour).fill('pulse_pickups'));
+  const dark = [11, 5, 6, 9, 5];
+  const light = [15, 13, 14, 8, 13];
+  const white = Array(5).fill(1);
+  const phases = [dark, light, white, light, dark];
+  call('pulse_pickups');
+  for (const [i, phase] of phases.entries()) {
+    const pairColours = phase.flatMap(c => [c, c]);
+    expect(`whole brick fade step ${i}`, colours, ...pairColours, 2, 2);
+    if (i < phases.length - 1) {
+      call(...Array(framesPerColour - 1).fill('pulse_pickups'));
+      expect(`hold fade step ${i}`, colours, ...pairColours, 2, 2);
+      call('pulse_pickups');
+    }
+  }
+  set(hex(0x400 + offset), 32, 32);
+  set(colours, 2, 3);
+  pass();
+  expect('collected brick stops flashing', colours, 2, 3, 13, 13);
+  set(hex(0x400 + offset), 0xe0, 0xe0, 0xe1, 0xe1, 0xe2, 0xe2, 0xe3, 0xe3, 0xf0, 0xf1);
+  set(colours, ...original);
+  set(address('CurrentLevel'), 0);
+  pass();
+  expect('intro stays unchanged', colours, ...original);
+  set(address('CurrentLevel'), 1);
+  pass();
+  expect('speed pads pulse but walls stay unchanged', colours, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5);
   commands.push('quit');
   const log = monitor(commands, 15000000);
   const rows = [...log.matchAll(/^>C:([a-f0-9]+)  (.*)$/gim)];
@@ -468,7 +619,9 @@ function physics() {
   checks.forEach(({ label, addr, expected }, i) => {
     assert.equal(rows[i][1], addr, label);
     const actual = rows[i][2].trim().split(/\s+/).slice(0, expected.length).map(n => parseInt(n, 16));
-    assert.deepEqual(actual, expected, label);
+    // Only the low four bits of C64 colour RAM hold colour data.
+    const colourRam = parseInt(addr, 16) >= 0xd800 && parseInt(addr, 16) < 0xdc00;
+    assert.deepEqual(colourRam ? actual.map(value => value & 15) : actual, expected, label);
   });
   console.log(checks.length + ' physics checks passed');
 }
@@ -484,7 +637,8 @@ function busyFrames() {
     'delete 1', 'break ' + address('irq_1'), 'x',
     '> ' + address('textTimer') + ' 01 00', 'x',
     'm ' + address('sidscore_selected_tune') + ' ' + address('sidscore_selected_tune'),
-    'fill 0400 07e7 20', '> d015 cf', '> ' + address('BallCount') + ' 03',
+    '> ' + address('difficulty') + ' 02', // Hard with three balls and all five pickups
+    'fill 0400 07e7 20', '> 04f2 82 83 86 87 8a 8b 8c 8d 8e 8f', '> d015 cf', '> ' + address('BallCount') + ' 03',
     'trace exec ' + begin, 'trace exec ' + end,
     'trace exec ' + address('sfx_play_brick_score'), 'trace store d002 d007'
   ];
