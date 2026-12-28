@@ -140,7 +140,7 @@ diff --git a/src/arch/sdl/cc_embed.c b/src/arch/sdl/cc_embed.c
 new file mode 100644
 --- /dev/null
 +++ b/src/arch/sdl/cc_embed.c
-@@ -0,0 +1,949 @@
+@@ -0,0 +1,970 @@
 +/*
 + * cc_embed.c - Commodore Commander VICE embedding transport.
 + *
@@ -194,7 +194,8 @@ new file mode 100644
 +#define CC_EMBED_BINARY_HEADER_BYTES 32
 +#define CC_EMBED_BINARY_FRAME_TYPE_RGBA8888 1
 +#define CC_EMBED_BINARY_PIXEL_FORMAT_RGBA8888 1
-+#define CC_EMBED_MIN_FRAME_INTERVAL_MS 16
++#define CC_EMBED_FRAME_PERIOD_MS 16
++#define CC_EMBED_FRAME_SLACK_MS 6
 +#define CC_EMBED_FRAME_SOCKET_SEND_BUFFER_BYTES (4 * 1024 * 1024)
 +#define CC_EMBED_FRAME_SOCKET_BACKLOG_LIMIT_BYTES (2 * 1024 * 1024)
 +#define CC_EMBED_MATRIX_SHIFT_KEY SDLK_RSHIFT
@@ -211,6 +212,7 @@ new file mode 100644
 +static cc_frame_writer_t cc_embed_frame_writer;
 +static uint32_t cc_embed_frame_id = 0;
 +static uint32_t cc_embed_last_frame_ticks = 0;
++static uint32_t cc_embed_frame_credit = 0;
 +static int cc_embed_force_next_frame = 0;
 +static int cc_embed_skip_current_frame = 0;
 +static char cc_embed_line[CC_EMBED_LINE_BYTES];
@@ -384,6 +386,28 @@ new file mode 100644
 +    }
 +}
 +
++/* Audio pacing can deliver a pair of PAL frames 24 ms then 15 ms apart.
++ * Carry only a small surplus so warp still averages at most one frame per
++ * period. Rejected frames must not accumulate the same elapsed time twice. */
++static int cc_embed_frame_due(uint32_t now, int force)
++{
++    uint32_t elapsed = now - cc_embed_last_frame_ticks;
++    if (force) {
++        cc_embed_frame_credit = 0;
++    } else {
++        uint32_t required = CC_EMBED_FRAME_PERIOD_MS - cc_embed_frame_credit;
++        if (elapsed < required) {
++            return 0;
++        }
++        cc_embed_frame_credit = elapsed - required;
++        if (cc_embed_frame_credit > CC_EMBED_FRAME_SLACK_MS) {
++            cc_embed_frame_credit = CC_EMBED_FRAME_SLACK_MS;
++        }
++    }
++    cc_embed_last_frame_ticks = now;
++    return 1;
++}
++
 +void cc_embed_publish_frame(int width,
 +                            int height,
 +                            const void *pixels,
@@ -409,13 +433,10 @@ new file mode 100644
 +        return;
 +    }
 +    now = SDL_GetTicks();
-+    if (!cc_embed_force_next_frame && cc_embed_frame_id > 0) {
-+        if ((uint32_t)(now - cc_embed_last_frame_ticks) < CC_EMBED_MIN_FRAME_INTERVAL_MS) {
-+            return;
-+        }
++    if (!cc_embed_frame_due(now, cc_embed_force_next_frame || cc_embed_frame_id == 0)) {
++        return;
 +    }
 +    cc_embed_force_next_frame = 0;
-+    cc_embed_last_frame_ticks = now;
 +
 +    length = (size_t)width * (size_t)height * 4;
 +    rgba = (uint8_t *)malloc(length);
