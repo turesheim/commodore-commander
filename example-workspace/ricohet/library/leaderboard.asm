@@ -1,27 +1,41 @@
 #importonce
 
-.const NameLength = 8
+.const NameLength = 10
 .const EntrySize = 3 + NameLength
 .const Places = 10
 .const FirstRow = 7
-.const NameColumn = 7
+.const NameColumn = 5
 .const BoardScoreColumn = 16
 
 // The HUD reads the first score directly. Keep the table in program RAM
 // across disk loads and title screens. Scores are little-endian packed BCD.
+// Seed the table once in the program image. A new game keeps earned places.
+.macro starter_score(name) {
+    .byte $00,$01,$00           // 100 points
+    .text name
+    .fill NameLength-name.size(),32
+}
+
 wHudHiScore:
 scores:
-    .for (var i = 0; i < Places; i++) {
-        .byte 0,0,0
-        .fill NameLength,32
-    }
+    starter_score("david c.")
+    starter_score("martin g.")
+    starter_score("stavros f.")
+    starter_score("rob h.")
+    starter_score("manfred t.")
+    starter_score("chris h.")
+    starter_score("john t.")
+    starter_score("matt g.")
+    starter_score("andrew b.")
+    starter_score("martin w.")
+.if (* - scores != Places * EntrySize) .error "Invalid starter leaderboard size"
 entryOffsets: .fill Places, i * EntrySize
 entryRank: .byte NoPlace
 entryOffset: .byte 0
 nameSize: .byte 0
 lastKey: .byte 0
 boardTitle: .text "high scores"
-boardLabels: .text "no  name      score"
+boardLabels: .text "no name        score"
 namePrompt: .text "enter your name"
 returnPrompt: .text "return to confirm"
 demoPrompt: .text "fire to play"
@@ -81,7 +95,7 @@ board_row:
 draw_board:
     jsr clear_playfield
     result_line(3, 7, boardTitle, 11, 7)
-    result_line(5, 3, boardLabels, 19, 3)
+    result_line(5, 2, boardLabels, 20, 3)
     ldx #0
 !row:
     jsr board_row
@@ -96,7 +110,7 @@ draw_board:
     dey
     cpy #1
     bne !paint-
-    ldy #4
+    ldy #NameColumn-2
     txa
     clc
     adc #$31
@@ -327,7 +341,7 @@ name_tick:
 draw_name:
     ldx entryRank
     jsr board_row
-    ldy #NameColumn-2
+    ldy #NameColumn-1
     lda #$3e
     sta (MEMCP_SRCVECT),y
     ldx entryOffset

@@ -93,7 +93,10 @@ at **999,999**, even when a bonus or Hard mode would take them higher.
 
 ## High scores
 
-If your adjusted score makes the top ten, enter **1–8 characters** on the
+The leaderboard starts with ten tributes to C64 programmers and musicians
+at 100 points each. Beat 100 points to earn a place on a fresh board.
+
+If your adjusted score makes the top ten, enter **1–10 characters** on the
 highlighted row. The high-score tune plays for every qualifying rank and
 loops while you type. Confirming your name stops the music and sparkles.
 You can use letters, digits, spaces and periods. A name
@@ -102,7 +105,7 @@ character and **Return** to confirm. Earlier entries win ties. Zero scores
 do not qualify.
 
 The leaderboard stays in C64 RAM across games and level loads. Reloading
-the game clears it.
+the game restores the starter entries.
 
 ## Run from disk
 
