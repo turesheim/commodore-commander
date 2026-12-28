@@ -644,6 +644,9 @@ magnet_speed:
 !pull:
     sta temp2
     lda SpriteMem+yv,x
+    bpl !falling+
+    lda #0                      // Keep the base pull during recoil
+!falling:
     lsr
     clc
     adc #MagnetPull
@@ -829,7 +832,18 @@ activate_paddle_magnet:
         accordingly.
     */
     character_hit:
-
+        cmp #$e0
+        bcc breakable_brick
+        // Magnetic balls pass through permanent walls and speed pads.
+        pha
+        jsr get_flags
+        and #BallFlagPaddleMagnet
+        tax
+        pla
+        cpx #0
+        beq !+
+        rts
+!:
         cmp #$f0                // simply bounce if a wall/hard brick
         bcs bounce_on_brick     // If A ≥ 240 → bounce
 
@@ -857,6 +871,7 @@ activate_paddle_magnet:
         jmp speed_up
 !:
 
+    breakable_brick:
         // Both character halves represent the same power-up.
         and #$fe
         cmp #$82
@@ -878,15 +893,30 @@ activate_paddle_magnet:
         bcs !skip+
         jsr sfx_play_brick_score
 !skip:
+        // Magnetic hits do not spend the shared drill charges.
+        jsr get_flags
+        and #BallFlagPaddleMagnet
+        bne magnet_recoil
         lda drillHits
-        beq bounce_on_brick
+        beq reflect_brick
         dec drillHits
         jmp end_char
 
+    magnet_recoil:
+        // Keep the position inside the broken brick. At normal gravity
+        // -12/16 followed by +3/16 per tick lifts the ball about one pixel.
+        lda SpriteMem+yv,x
+        bmi !done+
+        lda #-12
+        sta SpriteMem+yv,x
+!done:
+        jmp end_char
+
     bounce_on_brick:
-        ldx SpriteIndex
-        lda spriteOffsets,x
-        tax
+        jsr get_flags
+        and #BallFlagPaddleMagnet
+        bne magnet_recoil
+    reflect_brick:
         lda brickCollisionAxis
         and #BrickCollisionAxisVertical
         beq !+

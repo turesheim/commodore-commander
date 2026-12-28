@@ -592,7 +592,31 @@ function physics() {
   expect('pickup starts pull without reflecting', first, 90, 111, 0, 0, 0, 1, 4);
   call('apply_paddle_magnetism', 'move_vertically');
   expect('magnet adds to gravity', first, 90, 111, 48, 3);
-  for (const code of [0x80, 0x84, 0xe0, 0xf0]) {
+  set(address('wHudScore'), 0, 0);
+  set(address('drillHits'), 2);
+  set('054a', 0x80, 0x81);
+  history(1, 98, 96);
+  ball(1, 98, 103, 0, 112);
+  call('check_brick_collision');
+  expect('magnetic hit clears both halves', '054a', 32, 32);
+  expect('light recoil without rollback', first, 98, 103, 0, -12, 0, 1, 4);
+  expect('magnet preserves drill charges', address('drillHits'), 2);
+  ball(0, 180);
+  call('apply_paddle_magnetism', 'move_vertically');
+  expect('recoil retains horizontal attraction', first, 98, 102, 48, -9);
+  call(...Array(8).fill('move_vertically'));
+  expect('pull resumes through the cleared row', first, 98, 104, 48, 15);
+  set(address('drillHits'), 0);
+  set('054a', 0x84, 0x85);
+  history(1, 86, 110);
+  ball(1, 90, 111, 64, 16);
+  call('check_brick_collision');
+  expect('magnetic side hit retains sideways motion', first, 90, 111, 64, -12, 0, 1, 4);
+  expect('magnet collects Dynamite', '054a', 32, 32);
+  expect('magnet queues explosion', address('blastTail'), 1);
+  expect('each magnetic hit scores once', address('wHudScore'), 2, 0);
+  ball(0, 100);
+  for (const code of [0xe0, 0xf0]) {
     set('054a', code, code + 1);
     history(1, 86, 110);
     ball(1, 90, 111, 64, 16);
@@ -600,7 +624,7 @@ function physics() {
     expect('magnet ignores tile ' + code, first, 90, 111, 64, 16, 0, 1, 4);
     expect('tile stays intact ' + code, '054a', code, code + 1);
   }
-  expect('only the magnet was collected', address('BrickCount'), 19);
+  expect('magnet, ordinary brick and Dynamite removed', address('BrickCount'), 17);
   ball(2, 100, 111, -32, 0, 0, 0, 0);
   call('check_ball_collisions', 'resolve_demo_move');
   expect('no deflection by another ball', first, 90, 111, 64, 16);
