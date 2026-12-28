@@ -322,6 +322,63 @@ export class CommodoreCommanderThemeStyleParticipant implements ColorContributio
   background: rgba(177, 93, 0, 0.22);
 }
 
+.cc-kick-assembler-console__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+}
+
+.cc-kick-assembler-console__header .theia-button,
+.cc-kick-assembler-console__header .theia-select {
+  box-sizing: border-box;
+  height: 27px;
+  margin: 0;
+}
+
+.cc-kick-assembler-console__header .theia-select {
+  flex: 0 1 auto;
+  min-width: min(12rem, 100%);
+  max-width: 100%;
+  padding-inline: 6px;
+}
+
+.cc-assembler-memory-map {
+  container: assembler-map / size;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 8px;
+}
+
+.cc-assembler-memory-map__overview {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--cc-vic20-background);
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-assembler-memory-map__scale {
+  position: relative;
+  height: 1.25em;
+  font-family: monospace;
+}
+
+.cc-assembler-memory-map__scale span {
+  position: absolute;
+}
+
+/* Let the overview scroll away when it would cover the block list. */
+@container assembler-map (max-height: 140px) or (max-width: 500px) {
+  .cc-assembler-memory-map__overview { position: relative; }
+}
+
+@container assembler-map (max-width: 300px) {
+  .cc-assembler-memory-map__scale span:nth-child(even) { display: none; }
+}
+
 .cc-soundboard {
   overflow: auto;
   padding: 10px;
