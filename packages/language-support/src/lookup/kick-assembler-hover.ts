@@ -1,3 +1,8 @@
+import type { TextDocumentModel } from '../document/text-document-model.ts';
+import type { DocumentPosition, SourceRange } from '../location/source-location.ts';
+import { scanLexicalTokens } from '../features/kick-assembler-semantic-tokens.ts';
+import { isMos6502Mnemonic } from '../features/kick-assembler-language-facts.ts';
+
 import type {
   KickAssemblerLookupOccurrence,
   KickAssemblerLookupResult
@@ -225,4 +230,49 @@ function humanizeKind(kind: KickAssemblerLookupOccurrence['kind']): string {
     case 'machine-zero-page':
       return 'machine zero-page convention';
   }
+}
+
+// Display a magnitude in whole bytes. A unary minus does not imply a particular
+// two's-complement width, even when the surrounding instruction uses a byte.
+export function numericLiteralHover(
+  document: TextDocumentModel,
+  position: DocumentPosition
+): { range: SourceRange; value: string } | undefined {
+  const { text } = document;
+  const offset = document.offsetAt(position);
+  if (!/[0-9a-fA-F$%+-]/u.test(text[offset] ?? '')) return undefined;
+
+  for (const token of scanLexicalTokens(document)) {
+    const { start, end } = token.location.range;
+    if (start.line > position.line || (start.line === position.line && start.character > position.character + 1)) break;
+    if (token.kind !== 'number' || start.line !== position.line || end.character <= position.character) continue;
+
+    const first = document.offsetAt(start);
+    const last = first + token.text.length;
+    if (/[\w.$%]/u.test(text[first - 1] ?? '') || /[\w.$%]/u.test(text[last] ?? '')) return undefined;
+
+    const signed = /[+-]/u.test(text[first - 1] ?? '') && isUnarySign(text, first - 1);
+    const begin = signed ? first - 1 : first;
+    if (offset < begin) return undefined;
+    const literal = token.text;
+    if (!/^(?:\d{1,20}|\$[\da-f]{1,16}|%[01]{1,64})$/iu.test(literal)) return undefined;
+    const magnitude = BigInt(literal.replace('$', '0x').replace('%', '0b'));
+    if (magnitude > 0xffff_ffff_ffff_ffffn) return undefined;
+    const sign = signed && text[begin] === '-' && magnitude !== 0n ? '-' : '';
+    const bits = magnitude.toString(2);
+    const bytes = Math.ceil(bits.length / 8);
+    const hex = magnitude.toString(16).toUpperCase().padStart(bytes * 2, '0');
+    return {
+      range: { start: document.positionAt(begin), end },
+      value: `${sign}${magnitude} = ${sign}$${hex} = ${sign}%${bits.padStart(bytes * 8, '0')}`
+    };
+  }
+  return undefined;
+}
+
+function isUnarySign(text: string, offset: number): boolean {
+  const before = text.slice(text.lastIndexOf('\n', offset) + 1, offset).trimEnd();
+  if (!before || /[=(,#+\-*/&|^<>]$/u.test(before)) return true;
+  const word = before.match(/[.\w]+$/u)?.[0];
+  return !!word && (word.startsWith('.') || isMos6502Mnemonic(word));
 }

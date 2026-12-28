@@ -90,6 +90,7 @@ export {
 } from './features/kick-assembler-symbols.ts';
 export {
   createLookupHoverContent,
+  numericLiteralHover,
   formatReferenceDescriptionAsHtml
 } from './lookup/kick-assembler-hover.ts';
 export {

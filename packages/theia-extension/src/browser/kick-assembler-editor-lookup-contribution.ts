@@ -36,6 +36,7 @@ import {
   buildKickAssemblerRenamePlan,
   buildKickAssemblerSemanticTokens,
   createLookupHoverContent,
+  numericLiteralHover,
   createTextDocumentModel,
   findLookupTokenAtPosition,
   findKickAssemblerWorkspaceSymbols,
@@ -196,16 +197,18 @@ export class KickAssemblerEditorLookupContribution
               };
             }
             const context = await this.lookupContextForPosition(model, position, document);
-            if (!context) {
-              return undefined;
+            const hover = context && createLookupHoverContent(context.lookup);
+            if (hover?.supportHtml) {
+              return undefined; // The reference widget also presents the numeric conversion.
             }
-
-            const hover = createLookupHoverContent(context.lookup);
-            if (!hover || hover.supportHtml) {
-              return undefined;
+            const numeric = numericLiteralHover(document, toDocumentPosition(position));
+            if (numeric) {
+              return {
+                range: toMonacoRangeFromSource(numeric.range),
+                contents: [{ value: '`' + numeric.value + '`' }]
+              };
             }
-
-            return toMonacoHover(context.document, context.token, hover);
+            return context && hover ? toMonacoHover(context.document, context.token, hover) : undefined;
           }
         }
       )
@@ -748,6 +751,14 @@ export class KickAssemblerEditorLookupContribution
       return undefined;
     }
 
+    if (context.token.kind === 'hex-literal') {
+      const numeric = numericLiteralHover(context.document, toDocumentPosition(position));
+      if (!numeric) return undefined;
+      return toReferenceHoverRequest(context.document, context.token, {
+        ...hover,
+        value: `<p><code>${numeric.value}</code></p>${hover.value}`
+      });
+    }
     return toReferenceHoverRequest(context.document, context.token, hover);
   }
 

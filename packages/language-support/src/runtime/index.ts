@@ -31,6 +31,7 @@ export {
 } from '../semantic/kick-assembler-semantic-parser.ts';
 export {
   createLookupHoverContent,
+  numericLiteralHover,
   formatReferenceDescriptionAsHtml
 } from '../lookup/kick-assembler-hover.ts';
 export {
