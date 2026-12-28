@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { bundledViceLayout, packagedViceResources } from './vice-embed/runtime-layout.cjs';
-import { smokeTestVice } from './smoke-test-vice.mjs';
+import { smokeTestVice, smokeTestViceProfiles } from './smoke-test-vice.mjs';
 import { smokeTestProductUi } from './smoke-test-product-ui.mjs';
 
 const productName = 'Commodore Commander';
@@ -43,9 +43,7 @@ async function main() {
   await smokeTestKickAssembler(layout, options);
   if (bundledViceLayout()) {
     const resources = packagedViceResources(layout.appResourcesDir);
-    await smokeTestVice(resources, options.timeoutMs, {
-      outputPath: path.join(options.outputDir, 'vice-default.log')
-    });
+    await smokeTestViceProfiles(resources, options.timeoutMs, options.outputDir);
     await smokeTestVice(resources, options.timeoutMs, {
       soundDevice: 'cc-smoke-missing-audio', expectSoundError: true,
       outputPath: path.join(options.outputDir, 'vice-audio-error.log')

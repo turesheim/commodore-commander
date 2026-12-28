@@ -23,10 +23,16 @@ export class RuntimeSetupServiceImpl implements RuntimeSetupService {
     await this.preferenceService.ready;
     const preferences = getCommodoreCommanderToolPreferences(this.preferenceService, resourceUri);
     const machineId = this.preferenceService.get<string>('commodoreCommander.activeMachine', 'c64', resourceUri);
+    const java = preferences.javaRuntime ?? (process.env.JAVA_HOME
+      ? path.join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
+      : 'java');
+    // The build service honours this override even when the player uses a preference.
+    const buildJava = process.env.COMMODORE_COMMANDER_JAVA_RUNTIME;
     const checks = await Promise.all([
-      this.checkJava(preferences.javaRuntime),
+      this.checkJava(java),
       this.checkAssets(),
-      this.checkVice(machineId, preferences.viceResourcesPath, preferences.viceExecutable, preferences.viceLaunchMode === 'embedded')
+      this.checkVice(machineId, preferences.viceResourcesPath, preferences.viceExecutable, preferences.viceLaunchMode === 'embedded'),
+      ...(buildJava && buildJava !== java ? [this.checkJava(buildJava, true)] : [])
     ]);
     return {
       platform: `${process.platform}-${process.arch}`,
@@ -36,21 +42,23 @@ export class RuntimeSetupServiceImpl implements RuntimeSetupService {
     };
   }
 
-  protected async checkJava(configuredCommand?: string): Promise<RuntimeSetupCheck> {
-    // Match the SIDScore player's current preference/JAVA_HOME/PATH policy.
-    const command = configuredCommand ?? (process.env.JAVA_HOME
-      ? path.join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
-      : 'java');
+  protected async checkJava(command: string, buildOverride = false): Promise<RuntimeSetupCheck> {
+    const name = buildOverride ? 'Kick Assembler Java (COMMODORE_COMMANDER_JAVA_RUNTIME)' : 'Java';
+    const remedy = buildOverride
+      ? 'Set COMMODORE_COMMANDER_JAVA_RUNTIME to a Java 21+ executable or unset it and restart the IDE.'
+      : 'Install Java 21+ and set commodoreCommander.tools.javaRuntime to its executable.';
     try {
       const runtime = await this.probeJava(command);
       if (runtime.major < SID_SCORE_REQUIRED_JAVA_RELEASE) {
-        throw new Error(formatJavaRuntimeTooOldMessage(runtime));
+        throw new Error(buildOverride
+          ? `Java ${runtime.version} cannot load the bundled SIDScore plugin.`
+          : formatJavaRuntimeTooOldMessage(runtime));
       }
-      return { name: 'Java', state: 'ready', detail: `${command}\nJava ${runtime.version}` };
+      return { name, state: 'ready', detail: `${command}\nJava ${runtime.version}` };
     } catch (error) {
       return {
-        name: 'Java', state: 'error',
-        detail: `${command}\n${errorMessage(error)}\nInstall Java 21+ and set commodoreCommander.tools.javaRuntime to its executable.`
+        name, state: 'error',
+        detail: `${command}\n${errorMessage(error)}\n${remedy}`
       };
     }
   }
