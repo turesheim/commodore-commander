@@ -68,12 +68,8 @@ ScreenMemHighByte:
 .const ExtraBallStartY  = ScreenTopEdge + BallOffset
 .const ExtraBallStartXV = $20
 .const ExtraBallStartYV = $00
-.const MagnetHorizontalVelocity = $20
-.const MagnetHorizontalMin      = $10
-.const BallFlagPaddleMagnet     = %00000100
-.const BallFlagMagnetSlowdown   = %00001000
-/* Suppress magnet pull for 1 frame. */
-.const BallFlagMagnetBounce     = %00010000
+.const MagnetPull = 3*16       // Initial sideways pull in sixteenths
+.const BallFlagPaddleMagnet = %00000100
 /*
     Adjust these values for the sensitivity when detecting whether or not the
     balls have collided. Smaller value means balls will practically overlap.
@@ -197,9 +193,6 @@ temp1:
     .byte %00000000
 temp2:
     .byte %00000000
-
-tempXa:
-    .byte 0
 
 // Use the spare half of SpriteMem for the three balls' motion history.
 // X is the sprite record offset (8, 16 or 24). Reset clears both halves.
@@ -607,166 +600,65 @@ clear_sprite_slot_loop:
 rts
 
 apply_paddle_magnetism:
-    lda SpriteIndex
-    beq magnetism_done          // Skip the paddle itself
-
     jsr get_flags
-    sta tempXa
-    lda tempXa
-    and #BallFlagPaddleMagnet
-    beq magnetism_done          // Magnet power-up not active
+    and #BallFlagPaddleMagnet | 2
+    cmp #BallFlagPaddleMagnet
+    bne !done+                  // A caught ball follows the paddle instead.
 
-    lda tempXa
-    and #%00000010
-    beq apply_paddle_magnetism_active
-
-    // Already resting, clear the magnet flag
-    lda tempXa
-    and #%11101011              // Clear magnet + bounce flags
-    jsr store_flags
-magnetism_done:
-    rts
-
-apply_paddle_magnetism_active:
-    lda tempXa
-    and #BallFlagMagnetBounce
-    beq magnet_check_slowdown
-    lda tempXa
-    and #%11101111              // Clear magnet bounce flag
-    jsr store_flags
-    rts
-
-magnet_check_slowdown:
-    lda tempXa                    // Flags captured earlier
-    and #BallFlagMagnetSlowdown
-    bne magnet_slowdown_done
-
-    lda #$00
-    jsr store_xv                  // Halt horizontal motion immediately
-    lda #$00
-    jsr store_yv                  // Halt vertical motion immediately
-    lda #$00
-    jsr store_xa
-    lda #$00
-    jsr store_ya
-    lda tempXa
-    ora #BallFlagMagnetSlowdown
-    sta tempXa
-    lda tempXa
-    jsr store_flags
-    jmp magnet_prepare_alignment
-
-magnet_slowdown_done:
-    lda #$00
-    jsr store_xa
-    lda #$00
-    jsr store_ya
-
-magnet_prepare_alignment:
-
-    // Determine the desired horizontal position (centered on the paddle)
+    // Accelerate toward the moving paddle as the ball falls. Both paddle
+    // widths keep the target inside the playfield. Compare unsigned X
+    // positions first, since the gap can exceed 127 pixels.
     lda SpriteMem
     clc
     adc paddleCenterCurrent
     sec
     sbc #BallCenterOffset
-    sta temp1                  // target X position
-    lda temp1
-    cmp #ScreenLeftEdge
-    bcs magnet_target_check_right
-    lda #ScreenLeftEdge
     sta temp1
-
-magnet_target_check_right:
-    lda temp1
-    cmp #ScreenRightEdge
-    bcc magnet_target_ready
-    lda #ScreenRightEdge
-    sta temp1
-
-magnet_target_ready:
-    jsr get_xl
-    sta temp2                  // current X position
-    lda temp2
-    cmp #ScreenLeftEdge
-    bcs magnet_current_check_right
-    jsr left_edge
-    lda #ScreenLeftEdge
-    sta temp2
-
-magnet_current_check_right:
-    lda temp2
-    cmp #ScreenRightEdge
-    bcc magnet_current_ready
-    jsr right_edge
-    lda #ScreenRightEdge
-    sta temp2
-
-magnet_current_ready:
-    lda temp1
     sec
-    sbc temp2
-    beq magnet_snap_to_center
-    bcc magnet_pull_left
-
-magnet_pull_right:
-    cmp #2
-    bcc magnet_snap_to_center
+    sbc SpriteMem+xl,x
+    bcc !left+
     jsr magnet_speed
-    jmp magnet_store
-magnet_pull_left:
+    jmp store_xv
+!left:
     eor #$ff
     clc
     adc #1
-    cmp #2
-    bcc magnet_snap_to_center
     jsr magnet_speed
     eor #$ff
     clc
     adc #1
-magnet_store:
-    jsr store_xv
-    jmp magnet_horizontal_done
+    jmp store_xv
+!done:
+    rts
 
-// Limit the distance before scaling to avoid wrapping on a wide gap.
+// Follow at up to 3–6.5 pixels per frame. Within reach, close half
+// the remaining gap to avoid oscillating across the paddle centre.
 magnet_speed:
-    cmp #4
-    bcc !+
-    lda #MagnetHorizontalVelocity
-    rts
-!:
-    asl
-    asl
-    ora #MagnetHorizontalMin
-    rts
-
-magnet_snap_to_center:
+    cmp #2
+    bcs !pull+
     lda temp1
-    jsr store_xl
-    lda #$00
+    sta SpriteMem+xl,x
+    lda #0
     sta fracX,x
-    jsr store_xv
-
-magnet_horizontal_done:
-    jsr get_yl
-    cmp #TopOfPaddle
-    bcc apply_paddle_magnetism_done   // Still above the paddle
-
+    rts
+!pull:
+    sta temp2
+    lda SpriteMem+yv,x
+    lsr
+    clc
+    adc #MagnetPull
+    ldy temp2
+    cpy #13                     // 13 * 8 is the maximum pull
+    bcs !done+
+    sta temp1
+    tya
+    asl
+    asl
+    asl
+    cmp temp1
+    bcc !done+
     lda temp1
-    jsr store_xl
-    lda #TopOfPaddle
-    jsr store_yl
-    lda #$00
-    jsr store_xv
-    lda #$00
-    jsr store_yv
-    jsr get_flags
-    ora #%00000010
-    and #%11100011              // Clear magnet/slowdown/bounce flags
-    jsr store_flags
-    FRAME_COLOR(3)
-
-apply_paddle_magnetism_done:
+!done:
     rts
 
 /*
@@ -870,19 +762,18 @@ activate_paddle_magnet:
     lda #3                      // Cyan
     jsr start_sparkles
     jsr sfx_play_magnet
-    lda #$00
-    jsr store_xa
-    lda #$00
-    jsr store_ya
-    lda #$00
-    jsr store_xv
-    lda #$00
-    jsr store_yv
     jsr get_flags
-    and #%11100101              // Clear resting, slowdown, bounce flags
-    ora #BallFlagPaddleMagnet   // Enable the magnet state
-    jsr store_flags
-rts
+    lda #0
+    sta SpriteMem+xa,x
+    sta SpriteMem+xv,x
+    sta SpriteMem+yv,x
+    sta fracX,x
+    sta fracY,x
+    lda #1                      // Extra downward acceleration alongside gravity
+    sta SpriteMem+ya,x
+    lda #BallFlagPaddleMagnet
+    sta SpriteMem+f,x
+    rts
 
     clear_brick:
         lda #$20                // Clear using space
@@ -911,7 +802,7 @@ rts
     paddle_magnet_brick:
         jsr clear_brick
         jsr activate_paddle_magnet
-        jmp bounce_on_brick
+        jmp end_char
 
     // Both bonuses are shared by every ball until the next screen.
     drillHits: .byte 0
@@ -1013,14 +904,6 @@ rts
         lda #0
         sta fracX,x
         jsr reverse_horizontal_velocity
-        jsr get_flags
-        sta temp
-        and #BallFlagPaddleMagnet
-        beq bounce_on_brick_end
-        lda temp
-        ora #BallFlagMagnetBounce
-        jsr store_flags
-
     bounce_on_brick_end:
         jmp end_char
 
@@ -1159,6 +1042,22 @@ mark_paddle_contact:
     lda #0
     sta fracY,x
     sta fracX,x
+    lda SpriteMem+f,x
+    and #BallFlagPaddleMagnet | 2
+    cmp #BallFlagPaddleMagnet
+    bne !bounce+
+    // Catch only on an actual crossing. Keep the magnet until launch_ball
+    // releases the resting ball, or the ball record is reset on loss.
+    lda #0
+    sta SpriteMem+xv,x
+    sta SpriteMem+yv,x
+    sta SpriteMem+ya,x
+    lda #TopOfPaddle
+    sta SpriteMem+yl,x
+    lda #BallFlagPaddleMagnet | 3
+    sta SpriteMem+f,x
+    jmp follow_paddle
+!bounce:
     jmp bounce_off_paddle
 no_paddle_contact:
     rts
@@ -1210,6 +1109,10 @@ demo_test_ball:
     tya
     cmp ballCollisionOffset
     beq demo_next_ball
+    lda SpriteMem+f,x
+    ora SpriteMem+f,y
+    and #BallFlagPaddleMagnet
+    bne demo_next_ball
     axis_distance(xl, BallCollisionThresholdX)
     bcs demo_next_ball
     axis_distance(yl, BallCollisionThresholdY)
