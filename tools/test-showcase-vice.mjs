@@ -819,7 +819,7 @@ function physics() {
   set('d010', 2); // Preserve an unrelated sprite X bit throughout the effect.
   call(...twinkle);
   expect('score sparkle uses high X coordinates', 'd010', 0xf2);
-  expect('gold glints across six score digits', 'd008', 26, 88, 38, 80, 50, 76, 62, 84);
+  expect('gold glints on digits 2–5', 'd008', 32, 88, 40, 80, 48, 76, 56, 84);
   expect('score sparkle colours', 'd02b', 7, 1, 7, 7);
   for (let i = 1; i <= 9; i++) {
     hit(0x80);
@@ -843,7 +843,7 @@ function physics() {
   set(address('wHudScore'), 0x99, 0, 0);
   hit(0x8e); // Reaching 100 on the pickup itself should sparkle both counters.
   call(...twinkle);
-  expect('simultaneous score and lives glints', 'd008', 26, 88, 54, 112, 50, 76, 62, 116);
+  expect('simultaneous score and lives glints', 'd008', 32, 88, 54, 112, 48, 76, 62, 116);
   expect('both awards visible', 'd02b', 7, 1, 7, 13);
   set(address('blastFrame'), 1);
   set(address('blastMask'), 0x10);
@@ -1085,6 +1085,14 @@ function physics() {
   expect('score and name move to tenth', address('scores', 99), 0x20, 0, 0, 9);
   const nameCell = hex(0x400 + 40 * 10 + 7);
   expect('inline name prompt', nameCell, ...Array(8).fill(45));
+  expect('only name sparkles enabled', 'd015', 0xf0);
+  expect('board uses playfield coordinates', 'd010', 0);
+  expect('fourth place digits 2–5', 'd008', 152, 124, 160, 124, 168, 124, 176, 124);
+  expect('first sparkle peaks', '07fc', 43, 41, 41, 41);
+  call(...Array(8).fill('name_tick'));
+  expect('staggered sparkles advance', '07fc', 41, 41, 41, 43);
+  call(...Array(32).fill('name_tick'));
+  expect('sparkle animation repeats', '07fc', 41, 41, 41, 43);
   const tick = address('name_tick');
   function typeKey(column, bit) {
     commands.push('watch store dc00', '> c000 20 ' + tick.slice(2) + ' ' + tick.slice(0, 2) + ' 4c 00 c1',
@@ -1096,6 +1104,7 @@ function physics() {
   typeKey(7, 4); // Space
   typeKey(0, 1);
   expect('reject a blank name', address('mode'), 7);
+  expect('invalid return keeps sparkles', 'd015', 0xf0);
   typeKey(0, 0);
   typeKey(1, 2); // A
   typeKey(1, 2);
@@ -1111,12 +1120,14 @@ function physics() {
   expect('eight letters inline', nameCell, 1, 2, 3, 4, 5, 6, 7, 8);
   typeKey(0, 1);
   expect('confirmed', address('mode'), 8);
+  expect('valid return stops sparkles', 'd015', 0);
   expect('stored name', address('scores', 36), 1, 2, 3, 4, 5, 6, 7, 8);
   set(address('wHudScore'), ...bcd(999998));
   call('rank_score', 'draw_board');
   expect('six digit leader', hex(0x400 + 40 * 7 + 16), ...scoreText(999998));
   expect('name follows score on redraw', hex(0x400 + 40 * 11 + 7), 1, 2, 3, 4, 5, 6, 7, 8);
   call('begin_name');
+  expect('first place digits 2–5', 'd008', 152, 100, 160, 100, 168, 100, 176, 100);
   const digits = [[4, 3], [7, 0], [7, 3], [1, 0], [1, 3], [2, 0], [2, 3], [3, 0], [3, 3], [4, 0]];
   const firstName = hex(0x400 + 40 * 7 + 7);
   for (const [digit, key] of digits.entries()) {

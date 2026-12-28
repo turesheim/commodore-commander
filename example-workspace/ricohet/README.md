@@ -93,7 +93,8 @@ at **999,999**, even when a bonus or Hard mode would take them higher.
 ## High scores
 
 If your adjusted score makes the top ten, enter **1–8 characters** on the
-highlighted row. You can use letters, digits, spaces and periods. A name
+highlighted row. Your score sparkles until you confirm your name.
+You can use letters, digits, spaces and periods. A name
 must contain at least one non-space character. Use **DEL** to erase the last
 character and **Return** to confirm. Earlier entries win ties. Zero scores
 do not qualify.

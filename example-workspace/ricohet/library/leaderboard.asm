@@ -5,6 +5,7 @@
 .const Places = 10
 .const FirstRow = 7
 .const NameColumn = 7
+.const BoardScoreColumn = 16
 
 // The HUD reads the first score directly. Keep the table in program RAM
 // across disk loads and title screens. Scores are little-endian packed BCD.
@@ -118,7 +119,7 @@ draw_board:
     ora scores+1,x
     ora scores+2,x
     beq !empty+
-    ldy #15
+    ldy #BoardScoreColumn-1
     .for (var digit = 2; digit >= 0; digit--) {
         iny
         lda scores+digit,x
@@ -161,7 +162,49 @@ begin_name:
     jsr draw_board
     result_line(19, 5, namePrompt, 15, 1)
     result_line(21, 4, returnPrompt, 17, 3)
-    jmp draw_name
+    jsr draw_name
+    // The board owns the screen until a valid name is confirmed.
+    lda #0
+    sta MSIGX
+    sta SPENA
+    sta namePhase
+    lda entryRank
+    asl
+    asl
+    asl
+    clc
+    adc #VIS_SCREEN_TOP+FirstRow*8+4-10
+    .for (var i=0; i<4; i++) {
+        sta SP0Y+8+2*i
+        ldx #score_glint_x(BoardScoreColumn, i)
+        stx SP0X+8+2*i
+    }
+    jsr name_sparkles
+    jmp enable_sparkles
+
+// Only the three smallest frames fit within one eight-pixel score row.
+// Stagger the flashes and repeat every 32 ticks, even while a key is held.
+namePhase: .byte 0
+nameFrames: .byte 2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1
+name_sparkles:
+    ldx #3
+!star:
+    lda namePhase
+    lsr
+    clc
+    adc sparklePhase,x
+    and #15
+    tay
+    lda nameFrames,y
+    clc
+    adc #sparkleStart/64
+    sta SPRITE0PTR+4,x
+    lda #1
+    sta SP0COL+4,x
+    dex
+    bpl !star-
+    inc namePhase
+    rts
 
 // Scan CIA1 directly because the raster IRQ replaces the KERNAL keyboard
 // scan. Ignore port 1 switches held low independently of the keyboard.
@@ -219,6 +262,7 @@ read_name_key:
     rts
 
 name_tick:
+    jsr name_sparkles
     jsr read_name_key
     cmp lastKey
     beq !done+
@@ -259,6 +303,8 @@ name_tick:
     dey
     cmp #32
     beq !skipSpaces-
+    lda #0
+    sta SPENA
     lda #MODE_CONFIRMED
     sta mode
     set_text_timer(TEXT_TIMER)
