@@ -11,7 +11,7 @@
 // across disk loads and title screens. Scores are little-endian packed BCD.
 // Seed the table once in the program image. A new game keeps earned places.
 .macro starter_score(name) {
-    .byte $00,$01,$00           // 100 points
+    .byte $50,$00,$00           // 50 points
     .text name
     .fill NameLength-name.size(),32
 }
@@ -210,7 +210,8 @@ begin_name:
     }
     // Drawing the board can finish below the score's raster line.
     // Start on the next name_tick so the first frame is visible.
-    rts
+    lda #MUSIC_HIGH_SCORE
+    jmp Score.init
 
 // Repeat the gameplay sweep until the player confirms a valid name.
 namePhase: .byte 0

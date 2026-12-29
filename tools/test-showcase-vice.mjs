@@ -200,7 +200,7 @@ function demoSequence() {
       if (i > 2) commands.push('> ' + address('demoFramesLeft') + ' 01 00');
     }
     if (i) commands.push('x');
-    if (i === 1) commands.push('trace store d002');
+    if (i === 1) commands.push('trace store d002', 'trace store ' + address('sidscore_selected_tune'));
     if (sequence.indexOf(sequence[i]) === i) {
       commands.push('bsave "level' + sequence[i] + '" 0 1400 1bd2');
     }
@@ -240,8 +240,10 @@ function demoSequence() {
   assert.deepEqual(registers('d002'), values('StartingXPosition'));
   assert.deepEqual(registers('d003'), values('StartingYPosition'));
   assert.deepEqual(values('sidscore_selected_tune'),
-    [1, ...sequence.slice(1).flatMap(level => [level ? 1 : 4, 1]), 2],
-    'Leaderboard plays tune 4, then intro returns to the title tune');
+    [...Array(sequence.length * 2 - 1).fill(1), 2],
+    'Title tune stays selected until fire starts the game');
+  assert.equal(log.split('Trace store ' + address('sidscore_selected_tune')).length - 1, 1,
+    'Only the serve cue may reinitialize music during the demo');
   const screens = log.split('>C:' + address('CurrentLevel'));
   const frames = part => (part.match(/Trace  exec/g) ?? []).length;
   const [intro, guide] = screens[1].split('>C:' + address('demoPage'));
@@ -258,7 +260,7 @@ function demoSequence() {
   console.log('20-second intro, 10-second guide, 20-second level, 8-second leaderboard, wraparound and fire to start passed');
 }
 
-// Rank tenth and leave the keyboard idle past a complete 768-frame tune.
+// Rank tenth and leave the keyboard idle past a complete tune.
 // Trace the runtime's own loop point, not just the selected tune number.
 function leaderboardMusic() {
   const commands = ['delete 1', 'break ' + address('irq_1'), 'x', 'delete 1'];
@@ -268,8 +270,10 @@ function leaderboardMusic() {
   set('tallyStep', '01 00 00');
   set('wHudScore', '00 00 00');
   for (let i = 0; i < 9; i++) commands.push('> ' + address('scores', 13 * i) + ' 02 01 00');
-  commands.push('break ' + address('name_tick'), 'x', 'ignore 1 $320',
-    'trace exec ' + address('v1_start'), 'trace exec ' + address('play__0'), 'x');
+  commands.push('break ' + address('begin_name'), 'x', 'delete 1',
+    'm ' + address('sidscore_selected_tune') + ' ' + address('sidscore_selected_tune'),
+    'break ' + address('name_tick'), 'x', 'ignore 1 $320',
+    'trace store d40b', 'trace exec ' + address('v1_start'), 'trace exec ' + address('play__0'), 'x');
   for (const name of ['entryRank', 'mode', 'sidscore_selected_tune']) {
     commands.push('m ' + address(name) + ' ' + address(name));
   }
@@ -278,9 +282,22 @@ function leaderboardMusic() {
   const calls = name => log.split('Trace  exec ' + address(name)).length - 1;
   assert.ok(log.includes('>C:' + address('entryRank') + '  09'), 'Last qualifying rank');
   assert.ok(log.includes('>C:' + address('mode') + '  07'), 'Still entering a name');
-  assert.ok(log.includes('>C:' + address('sidscore_selected_tune') + '  04'), 'High-score tune selected');
+  const tunes = log.split('>C:' + address('sidscore_selected_tune') + '  ').slice(1).map(part => part.slice(0, 2));
+  assert.deepEqual(tunes, ['01', '04'], 'Only switch to the high-score tune when name entry begins');
   assert.equal(calls('play__0'), 801, 'Music continues on every name-entry tick');
   assert.equal(calls('v1_start'), 1, 'SIDScore looped the tune during name entry');
+  // Initials has a continuous eighth-note bass. Measure actual SID attacks,
+  // since a regular play call alone cannot detect uneven note lengths.
+  const bass = Array.from(log.matchAll(/Trace store d40b.*\r?\n.*?A:(\w+).*? (\d+)\s*$/gim),
+    m => ({ gate: parseInt(m[1], 16) & 1, cycle: Number(m[2]) }));
+  const attacks = bass.filter((write, i) => write.gate && !bass[i - 1]?.gate);
+  assert.equal(attacks.length, 67, 'Bass attacks across a full name-entry loop');
+  // The trace starts one tick into the first note. Compare complete notes
+  // within the first eight bars, before the loop restarts.
+  for (let i = 2; i < 64; i++) {
+    const drift = attacks[i].cycle - attacks[1].cycle - (i - 1) * 12 * 19656;
+    assert.ok(Math.abs(drift) <= 6, 'Leaderboard bass attack ' + i + ' drifted by ' + drift + ' cycles');
+  }
   console.log('Tenth-place music continued through a full SIDScore loop');
 }
 
@@ -435,17 +452,17 @@ function physics() {
   for (const [i, name] of tributes.entries()) {
     const row = 0x400 + 40 * (7 + i);
     const letters = [...name.padEnd(10)].map(c => c.charCodeAt(0) & 63);
-    expect('starter record ' + name, address('scores', 13 * i), 0, 1, 0, ...letters);
+    expect('starter record ' + name, address('scores', 13 * i), 0x50, 0, 0, ...letters);
     expect('starter name ' + name, hex(row + 5), ...letters);
-    expect('starter points ' + name, hex(row + 16), ...Buffer.from('000100'));
+    expect('starter points ' + name, hex(row + 16), ...Buffer.from('000050'));
   }
   expect('two-digit rank', hex(0x400 + 40 * 16 + 2), 49, 48);
-  set(address('wHudScore'), 0, 1, 0);
+  set(address('wHudScore'), 0x50, 0, 0);
   call('rank_score');
-  expect('100 ties the starter cutoff', address('entryRank'), 255);
-  set(address('wHudScore'), 1, 1, 0);
+  expect('50 ties the starter cutoff', address('entryRank'), 255);
+  set(address('wHudScore'), 0x51, 0, 0);
   call('rank_score');
-  expect('101 beats all starter entries', address('entryRank'), 0);
+  expect('51 beats all starter entries', address('entryRank'), 0);
   set(address('wHudScore'), 0, 0, 0);
   // Reproduce three intro contacts, then overlap their trails to check
   // that the four shared sprites follow independent paths.

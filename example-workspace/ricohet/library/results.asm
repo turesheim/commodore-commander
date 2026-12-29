@@ -92,17 +92,9 @@ result_tick:
     bne !cue+
     jmp count_points
 !cue:
-    // SIDScore loops tune 4. Keep it running across the transition
-    // from the results screen to name entry, until a valid Return.
-    cmp #MODE_CONFIRMED
-    beq !hold+
-    lda entryRank
-    cmp #NoPlace
-    beq !hold+
-    jsr Score.play
-    lda mode
     cmp #MODE_NAME
     bne !hold+
+    jsr Score.play
     jmp name_tick
 !hold:
     dec textTimer              // Both result holds are 150 frames
@@ -205,13 +197,7 @@ draw_tally:
     jsr rank_score
     jsr gameUpdateHighScore
     lda entryRank
-    cmp #NoPlace
-    beq !done+
-    cmp #0
-    bne !music+
+    bne !done+
     result_line(19, 8, high_score_text, 9, 7)
-!music:
-    lda #MUSIC_HIGH_SCORE
-    jmp Score.init
 !done:
     rts
