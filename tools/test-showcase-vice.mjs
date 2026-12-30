@@ -200,7 +200,7 @@ function demoSequence() {
       if (i > 2) commands.push('> ' + address('demoFramesLeft') + ' 01 00');
     }
     if (i) commands.push('x');
-    if (i === 1) commands.push('trace store d002');
+    if (i === 1) commands.push('trace store d002', 'trace store ' + address('sidscore_selected_tune'));
     if (sequence.indexOf(sequence[i]) === i) {
       commands.push('bsave "level' + sequence[i] + '" 0 1400 1bd2');
     }
@@ -240,8 +240,10 @@ function demoSequence() {
   assert.deepEqual(registers('d002'), values('StartingXPosition'));
   assert.deepEqual(registers('d003'), values('StartingYPosition'));
   assert.deepEqual(values('sidscore_selected_tune'),
-    [1, ...sequence.slice(1).flatMap(level => [level ? 1 : 4, 1]), 2],
-    'Leaderboard plays tune 4, then intro returns to the title tune');
+    [...Array(sequence.length * 2 - 1).fill(1), 2],
+    'Title tune stays selected until fire starts the game');
+  assert.equal(log.split('Trace store ' + address('sidscore_selected_tune')).length - 1, 1,
+    'Only the serve cue may reinitialize music during the demo');
   const screens = log.split('>C:' + address('CurrentLevel'));
   const frames = part => (part.match(/Trace  exec/g) ?? []).length;
   const [intro, guide] = screens[1].split('>C:' + address('demoPage'));
@@ -258,18 +260,20 @@ function demoSequence() {
   console.log('20-second intro, 10-second guide, 20-second level, 8-second leaderboard, wraparound and fire to start passed');
 }
 
-// Rank tenth and leave the keyboard idle past a complete 768-frame tune.
+// Rank tenth and leave the keyboard idle past a complete tune.
 // Trace the runtime's own loop point, not just the selected tune number.
 function leaderboardMusic() {
   const commands = ['delete 1', 'break ' + address('irq_1'), 'x', 'delete 1'];
   const set = (name, bytes) => commands.push('> ' + address(name) + ' ' + bytes);
   set('mode', '05');
-  set('finalScore', '01 00 00');
+  set('finalScore', '01 01 00');
   set('tallyStep', '01 00 00');
   set('wHudScore', '00 00 00');
-  for (let i = 0; i < 9; i++) commands.push('> ' + address('scores', 11 * i) + ' 02 00 00');
-  commands.push('break ' + address('name_tick'), 'x', 'ignore 1 $320',
-    'trace exec ' + address('v1_start'), 'trace exec ' + address('play__0'), 'x');
+  for (let i = 0; i < 9; i++) commands.push('> ' + address('scores', 13 * i) + ' 02 01 00');
+  commands.push('break ' + address('begin_name'), 'x', 'delete 1',
+    'm ' + address('sidscore_selected_tune') + ' ' + address('sidscore_selected_tune'),
+    'break ' + address('name_tick'), 'x', 'ignore 1 $320',
+    'trace store d40b', 'trace exec ' + address('v1_start'), 'trace exec ' + address('play__0'), 'x');
   for (const name of ['entryRank', 'mode', 'sidscore_selected_tune']) {
     commands.push('m ' + address(name) + ' ' + address(name));
   }
@@ -278,9 +282,22 @@ function leaderboardMusic() {
   const calls = name => log.split('Trace  exec ' + address(name)).length - 1;
   assert.ok(log.includes('>C:' + address('entryRank') + '  09'), 'Last qualifying rank');
   assert.ok(log.includes('>C:' + address('mode') + '  07'), 'Still entering a name');
-  assert.ok(log.includes('>C:' + address('sidscore_selected_tune') + '  04'), 'High-score tune selected');
+  const tunes = log.split('>C:' + address('sidscore_selected_tune') + '  ').slice(1).map(part => part.slice(0, 2));
+  assert.deepEqual(tunes, ['01', '04'], 'Only switch to the high-score tune when name entry begins');
   assert.equal(calls('play__0'), 801, 'Music continues on every name-entry tick');
   assert.equal(calls('v1_start'), 1, 'SIDScore looped the tune during name entry');
+  // Initials has a continuous eighth-note bass. Measure actual SID attacks,
+  // since a regular play call alone cannot detect uneven note lengths.
+  const bass = Array.from(log.matchAll(/Trace store d40b.*\r?\n.*?A:(\w+).*? (\d+)\s*$/gim),
+    m => ({ gate: parseInt(m[1], 16) & 1, cycle: Number(m[2]) }));
+  const attacks = bass.filter((write, i) => write.gate && !bass[i - 1]?.gate);
+  assert.equal(attacks.length, 67, 'Bass attacks across a full name-entry loop');
+  // The trace starts one tick into the first note. Compare complete notes
+  // within the first eight bars, before the loop restarts.
+  for (let i = 2; i < 64; i++) {
+    const drift = attacks[i].cycle - attacks[1].cycle - (i - 1) * 12 * 19656;
+    assert.ok(Math.abs(drift) <= 6, 'Leaderboard bass attack ' + i + ' drifted by ' + drift + ' cycles');
+  }
   console.log('Tenth-place music continued through a full SIDScore loop');
 }
 
@@ -322,6 +339,7 @@ function gameplay() {
   function finish(loop, highScore) {
     set('wHudLives', '01 00');
     set('SpriteIndex', '01');
+    set('wHudScore', '00 01 00');
     run('gameIncreaseScore', ...(highScore ? ['gameIncreaseScore'] : []), 'ball_lost');
     cue();
     resume(loop);
@@ -340,7 +358,7 @@ function gameplay() {
     resume(results);
     cue();
     commands.push('m ' + address('scores', 3) + ' ' + address('scores', 3));
-    commands.push('m ' + address('scores', 14) + ' ' + address('scores', 14));
+    commands.push('m ' + address('scores', 16) + ' ' + address('scores', 16));
   }
   cue();
   const loading = start();
@@ -374,7 +392,7 @@ function gameplay() {
     if (transitions[i] === 4) read('StartingXPosition', 2);
     read('sidscore_selected_tune');
   }
-  set('wHudHiScore', '01 00');
+  set('wHudHiScore', '01 01 00');
   finish(loop, false);
   resume(start());
   const replay = stopAt('start_loop');
@@ -398,8 +416,8 @@ function gameplay() {
   assert.deepEqual(values(address('sidscore_selected_tune')), [1, 2, 2, 5, ...Array(transitions.length).fill(5), 3, 3, 4, 1, 2, 5, 3, 3, 4, 1]);
   assert.deepEqual(values(address('wHudHiScore')), [1, 2]);
   assert.deepEqual(values(address('entryRank')), [1, 0]);
-  assert.deepEqual(values(address('scores', 3)), [32, 2]);
-  assert.deepEqual(values(address('scores', 14)), [1, 32]);
+  assert.deepEqual(values(address('scores', 3)), [4, 2]);
+  assert.deepEqual(values(address('scores', 16)), [1, 4]);
   assert.deepEqual(values(address('sfx_claim'), 3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 10, 11, 11, 0, 8, 6]);
   const counts = [3, 1, 1, 1, 1, 2, 3, 3, 3, 3, 1, 1, 0, 3, 1, 1, 1, 1, 0, 3];
   assert.deepEqual(values(address('BallCount')), counts);
@@ -428,6 +446,24 @@ function physics() {
     checks.push({ label, addr, expected: bytes.map(n => n & 255) });
   }
   const first = address('SpriteMem', 8);
+  const tributes = ['DAVID C.', 'MARTIN G.', 'STAVROS F.', 'ROB H.', 'MANFRED T.',
+    'CHRIS H.', 'JOHN T.', 'MATT G.', 'ANDREW B.', 'MARTIN W.'];
+  call('draw_board');
+  for (const [i, name] of tributes.entries()) {
+    const row = 0x400 + 40 * (7 + i);
+    const letters = [...name.padEnd(10)].map(c => c.charCodeAt(0) & 63);
+    expect('starter record ' + name, address('scores', 13 * i), 0x50, 0, 0, ...letters);
+    expect('starter name ' + name, hex(row + 5), ...letters);
+    expect('starter points ' + name, hex(row + 16), ...Buffer.from('000050'));
+  }
+  expect('two-digit rank', hex(0x400 + 40 * 16 + 2), 49, 48);
+  set(address('wHudScore'), 0x50, 0, 0);
+  call('rank_score');
+  expect('50 ties the starter cutoff', address('entryRank'), 255);
+  set(address('wHudScore'), 0x51, 0, 0);
+  call('rank_score');
+  expect('51 beats all starter entries', address('entryRank'), 0);
+  set(address('wHudScore'), 0, 0, 0);
   // Reproduce three intro contacts, then overlap their trails to check
   // that the four shared sprites follow independent paths.
   set(address('mode'), 1);
@@ -1100,7 +1136,7 @@ function physics() {
   set(address('mode'), 0);
   // A full list of 100, 90, ... 10. Names identify records during shifts.
   for (let i = 0; i < 10; i++) {
-    set(address('scores', 11 * i), i ? (10 - i) * 16 : 0, i ? 0 : 1, 0, i + 1, ...Array(7).fill(32));
+    set(address('scores', 13 * i), i ? (10 - i) * 16 : 0, i ? 0 : 1, 0, i + 1, ...Array(9).fill(32));
   }
   for (const score of [0, 0x09, 0x10]) {
     set(address('wHudScore'), score, 0, 0);
@@ -1110,10 +1146,10 @@ function physics() {
   set(address('wHudScore'), 0x80, 0, 0);
   call('rank_score', 'begin_name');
   expect('ties follow previous names', address('entryRank'), 3);
-  expect('earlier tie retained', address('scores', 22), 0x80, 0, 0, 3);
-  expect('score and name move to tenth', address('scores', 99), 0x20, 0, 0, 9);
-  const nameCell = hex(0x400 + 40 * 10 + 7);
-  expect('inline name prompt', nameCell, ...Array(8).fill(45));
+  expect('earlier tie retained', address('scores', 26), 0x80, 0, 0, 3);
+  expect('score and name move to tenth', address('scores', 117), 0x20, 0, 0, 9);
+  const nameCell = hex(0x400 + 40 * 10 + 5);
+  expect('inline name prompt', nameCell, ...Array(10).fill(45));
   expect('wait for the next raster tick', 'd015', 0);
   expect('board uses playfield coordinates', 'd010', 0);
   // Check the entire rising sweep, including the restart after two cycles.
@@ -1149,22 +1185,22 @@ function physics() {
   expect('repeated letter', nameCell, 1, 1);
   typeKey(0, 0); // Delete
   expect('delete at current rank', nameCell, 1, 45);
-  for (const [column, bit] of [[3, 4], [2, 4], [2, 2], [1, 6], [2, 5], [3, 2], [3, 5], [4, 1]]) {
-    typeKey(column, bit); // B through I, ninth letter ignored
+  for (const [column, bit] of [[3, 4], [2, 4], [2, 2], [1, 6], [2, 5], [3, 2], [3, 5], [4, 1], [4, 2], [4, 5]]) {
+    typeKey(column, bit); // B through K, eleventh letter ignored
   }
-  expect('eight letters inline', nameCell, 1, 2, 3, 4, 5, 6, 7, 8);
+  expect('ten letters inline', nameCell, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
   typeKey(0, 1);
   expect('confirmed', address('mode'), 8);
   expect('valid return stops sparkles', 'd015', 0);
-  expect('stored name', address('scores', 36), 1, 2, 3, 4, 5, 6, 7, 8);
+  expect('stored name', address('scores', 42), 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
   set(address('wHudScore'), ...bcd(999998));
   call('rank_score', 'draw_board');
   expect('six digit leader', hex(0x400 + 40 * 7 + 16), ...scoreText(999998));
-  expect('name follows score on redraw', hex(0x400 + 40 * 11 + 7), 1, 2, 3, 4, 5, 6, 7, 8);
+  expect('name follows score on redraw', hex(0x400 + 40 * 11 + 5), 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
   call('begin_name', 'name_tick');
   expect('first place digits 2–5', 'd008', 152, 105, 160, 97, 168, 93, 176, 101);
   const digits = [[4, 3], [7, 0], [7, 3], [1, 0], [1, 3], [2, 0], [2, 3], [3, 0], [3, 3], [4, 0]];
-  const firstName = hex(0x400 + 40 * 7 + 7);
+  const firstName = hex(0x400 + 40 * 7 + 5);
   for (const [digit, key] of digits.entries()) {
     typeKey(...key);
     expect('name accepts ' + digit, firstName, 0x30 + digit);
@@ -1177,8 +1213,8 @@ function physics() {
   }
   typeKey(...digits[9]);
   typeKey(0, 1);
-  expect('eight-character name after confirmation', firstName, 3, ...Buffer.from('6413511'));
-  expect('stored alphanumeric name', address('scores', 3), 3, ...Buffer.from('6413511'));
+  expect('nine-character name after confirmation', firstName, 3, ...Buffer.from('64135119'));
+  expect('stored alphanumeric name', address('scores', 3), 3, ...Buffer.from('64135119'));
   set(address('wHudScore'), ...bcd(999999));
   call('rank_score', 'begin_name');
   typeKey(1, 2); // A

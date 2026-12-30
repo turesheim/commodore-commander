@@ -460,9 +460,7 @@ advance_demo_screen:
     stx demoPage
     cmp #GuidePage
     beq !level+
-    lda #MUSIC_TITLE
-    jsr Score.init
-    ldx #0                      // Return from high scores to screen zero
+    // X is zero. Return to the intro without restarting the title tune.
     jmp !load+
 !show:
     lda CurrentLevel
@@ -488,8 +486,6 @@ guide_ready:
     sta demoFramesLeft+1
     jsr draw_board
     result_line(20, 7, demoPrompt, 12, 3)
-    lda #MUSIC_HIGH_SCORE
-    jsr Score.init
 board_ready:
     rts
 !level:

@@ -46,8 +46,8 @@ After the title image, the automatic paddle plays the three-ball intro for
 each power-up and speed pad with its symbol. The next level plays for
 20 seconds, starting with one ball at the
 normal drop point. The top ten scores appear for eight seconds before the
-intro returns. The high-score tune plays while the list is visible, then
-the title music resumes. The sequence wraps after level ten.
+intro returns. The title music continues through the leaderboard and
+back into the intro. The sequence wraps after level ten.
 
 Press fire on any of these screens to start a game. During the guide, level
 demo or leaderboard, press **1**, **2** or **3** to start on Easy, Normal
@@ -93,16 +93,43 @@ at **999,999**, even when a bonus or Hard mode would take them higher.
 
 ## High scores
 
-If your adjusted score makes the top ten, enter **1–8 characters** on the
-highlighted row. The high-score tune plays for every qualifying rank and
-loops while you type. Confirming your name stops the music and sparkles.
+The leaderboard starts with ten tributes to C64 programmers and musicians
+at 50 points each. Beat 50 points to earn a place on a fresh board.
+
+If your adjusted score makes the top ten, enter **1–10 characters** on the
+highlighted row. The high-score tune starts only when you enter your
+name and loops while you type. Confirming your name stops the music and sparkles.
 You can use letters, digits, spaces and periods. A name
 must contain at least one non-space character. Use **DEL** to erase the last
 character and **Return** to confirm. Earlier entries win ties. Zero scores
 do not qualify.
 
 The leaderboard stays in C64 RAM across games and level loads. Reloading
-the game clears it.
+the game restores the starter entries.
+
+### Who’s on the board?
+
+We kept the board to ten names so it’s easy to read. The list of people we’d love to
+celebrate is much longer. Plenty of other C64 programmers and musicians
+deserved a spot, too. These picks are a matter of personal taste, and
+everyone starts on 50 points because the order doesn’t imply a ranking.
+
+We open with the two people behind the code and music of the C64 version
+of *Arkanoid*, a fitting tribute for a game about a paddle, a ball and a
+wall of bricks.
+
+| Entry | Name | Why they’re here |
+| --- | --- | --- |
+| DAVID C. | David Collier | Programmed the C64 conversion of [Arkanoid](https://www.lemon64.com/game/arkanoid). |
+| MARTIN G. | Martin Galway | Wrote the SID music for *Arkanoid*. |
+| STAVROS F. | Stavros Fasoulas | Programmed [Sanxion](https://www.lemon64.com/game/sanxion), with its simultaneous overhead and side views. |
+| ROB H. | Rob Hubbard | Composed the loading music for *Sanxion* and the soundtrack to [Monty on the Run](https://www.lemon64.com/game/monty-on-the-run). |
+| MANFRED T. | Manfred Trenz | Programmed the side-scrolling shooter [Katakis](https://www.c64-wiki.com/wiki/Katakis). |
+| CHRIS H. | Chris Hülsbeck | Wrote music for *Katakis* and [The Great Giana Sisters](https://www.lemon64.com/game/great-giana-sisters). |
+| JOHN T. | John Twiddy | Programmed the isometric adventure [Last Ninja 2](https://www.lemon64.com/game/last-ninja-2). |
+| MATT G. | Matt Gray | Composed the soundtrack to *Last Ninja 2*. |
+| ANDREW B. | Andrew Braybrook | Created both [Uridium](https://www.lemon64.com/game/uridium) and [Paradroid](https://www.lemon64.com/game/paradroid). |
+| MARTIN W. | Martin Walker | Composed the music for [Armalyte](https://www.c64-wiki.com/wiki/Armalyte). |
 
 ## Run from disk
 

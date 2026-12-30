@@ -205,13 +205,15 @@ TUNE 4 {
   TITLE "Ricochet - Initials"
   LOOP FOREVER
   TEMPO 125
+  ; Keep eighth notes at 12 PAL frames (125.31 BPM). Integer tempo
+  ; changes on the lead apply to all voices and compensate for rounding.
   VOICE 1 comet:
     O5 L8 D G B16 A16 G4 D8 E G
-    A4 F#8 D4 < A8 > D F#
-    G E16 F#16 G B4 G8 E D
+    TEMPO 126 A4 F#8 D4 < A8 > D F#
+    TEMPO 125 G E16 F#16 G B4 G8 E D
     E4 C8 < G4 A8 B > C
-    D G B16 A16 G4 D8 G B
-    > C4 < B8 A G E D C
+    TEMPO 126 D G B16 A16 G4 D8 G B
+    TEMPO 125 > C4 < B8 A G E D C
     < B > D G A16 B16 A F# E D
     G4 echo D8 B G4 R4
   VOICE 2 rubber:
