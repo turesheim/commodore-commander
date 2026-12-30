@@ -242,6 +242,14 @@ export function withViceConfig(
       early.push('-config', file);
     }
   }
+  // The Machine view scales the VIC-II pixels itself. Doubling both axes
+  // in VICE would quadruple each socket record without adding detail.
+  const filter = remaining.lastIndexOf('-VICIIfilter');
+  if (remaining.includes(VICE_EMBED_FLAG) && filter >= 0 && remaining[filter + 1] === '0' &&
+      !early.some(arg => arg === '-config' || arg === '--config') &&
+      !remaining.some(arg => arg === '-VICIIdsize' || arg === '+VICIIdsize')) {
+    remaining.push('+VICIIdsize');
+  }
   // Small CoreAudio fragments can block VICE after autostart on Bluetooth
   // outputs. Size 3 requests 256 samples at 48 kHz. Respect custom audio
   // options and configuration files, including auto-discovered vice.ini.

@@ -8,6 +8,7 @@ interface Props {
   details: React.ReactNode;
   screenRef?: React.Ref<HTMLDivElement>;
   screenClass?: string;
+  screenAspectRatio?: string;
   onMouseDown?: React.MouseEventHandler<HTMLDivElement>;
 }
 
@@ -18,7 +19,8 @@ export function MachineViewLayout(props: Props): React.ReactElement {
         <div style={styles.heading}>{props.selector}</div>
         <div style={styles.controls}>{props.controls}</div>
       </div>
-      <div className={props.screenClass} style={styles.screen} ref={props.screenRef} onMouseDown={props.onMouseDown}>
+      <div className={props.screenClass} style={{ ...styles.screen, aspectRatio: props.screenAspectRatio }}
+        ref={props.screenRef} onMouseDown={props.onMouseDown}>
         {props.children}
       </div>
       <div style={styles.footer}>
@@ -87,7 +89,9 @@ const styles = {
   } satisfies React.CSSProperties,
   screen: {
     position: 'relative',
-    flex: 1,
+    // Shrink for short panels, but leave spare height below the status row.
+    flex: '0 1 auto',
+    width: '100%',
     minHeight: 0,
     display: 'flex',
     flexDirection: 'column',

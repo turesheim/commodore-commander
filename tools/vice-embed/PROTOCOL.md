@@ -47,11 +47,12 @@ compression; the browser canvas is responsible for presentation scaling.
 On socket backpressure, the sender retains one complete record and resumes its
 unsent bytes on later SDL/input polls. Newer frames are dropped while it drains;
 record bytes must never interleave. The CCB1 wire format is unchanged.
-Commodore Commander default launches also disable VICE render filters and
-request nearest GL filtering for the active video chip. SDL fullscreen custom
-resolution is not used by the embedded view. The UI uses pixelated browser
-upscaling to fit the available view while keeping wide frames at native size
-instead of applying fractional downscaling.
+For unfiltered embedded VIC-II launches without a custom configuration or
+explicit double-size option, Commodore Commander passes `+VICIIdsize`.
+Sending 384 × 272 rather than 768 × 544 pixels for a standard PAL frame
+cuts the RGBA payload by 75%. The browser scales it to fit the Machine view.
+The browser keeps at most two pending frames and draws one per repaint.
+This preserves close pairs while discarding older frames during stalls.
 The sender budgets 16 ms per frame and carries at most 6 ms of unused time
 forward. For example, a 21 ms interval allows the next frame after 11 ms.
 This accommodates uneven audio pacing while limiting sustained warp traffic.
