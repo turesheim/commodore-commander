@@ -410,3 +410,13 @@ test('embedded launch routes commands to the platform inherited pipe', { timeout
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('embedded unfiltered VIC-II frames use native pixels unless configured', () => {
+  const video = ['-VICIIfilter', '0'];
+  const args = ['-cc-embed', ...video];
+  assert.deepEqual(withViceConfig(args, undefined, 'linux'), [...args, '+VICIIdsize']);
+  for (const custom of [video, [...args, '-VICIIdsize'], [...args, '+VICIIdsize'],
+    ['-config', 'vice.ini', ...args], [...args, '-VICIIfilter', '1'], ['-cc-embed', '-TEDfilter', '0']]) {
+    assert.deepEqual(withViceConfig(custom, undefined, 'linux'), custom);
+  }
+});

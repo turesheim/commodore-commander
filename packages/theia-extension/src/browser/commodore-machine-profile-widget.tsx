@@ -427,7 +427,8 @@ export class CommodoreMachineProfileWidget
     return (
       <MachineViewLayout selector={selector} controls={controls} fps={this.frameRate}
         details={`Keyboard ${this.virtualKeyboardShortcutLabel()} · Menu ${this.viceMenuShortcutLabel()}`}
-        screenClass="cc-machine-vice-screen" screenRef={this.setScreenRef} onMouseDown={this.handleScreenMouseDown}>
+        screenAspectRatio={aspectRatio} screenClass="cc-machine-vice-screen"
+        screenRef={this.setScreenRef} onMouseDown={this.handleScreenMouseDown}>
         <div
           style={{
             ...styles.viewport,

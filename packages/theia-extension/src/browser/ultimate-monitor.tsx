@@ -189,7 +189,7 @@ export function UltimateMonitorView({ selector, service, host, warn }: Props): R
       {state === 'idle' && <p style={{ paddingInline: 10 }}>Monitor {host} on a trusted LAN. Starting video disables
         debug streaming and can redirect another receiver. Use a free device.</p>}
       <canvas width={384} height={272} ref={canvas} aria-label="C64 Ultimate video"
-        style={{ display: state === 'live' ? 'block' : 'none', width: '100%', flex: 1, minHeight: 0,
+        style={{ display: state === 'live' ? 'block' : 'none', width: '100%', flex: '0 1 auto', minHeight: 0,
           objectFit: 'contain', objectPosition: 'center top', imageRendering: 'pixelated' }} />
     </MachineViewLayout>
   );

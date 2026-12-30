@@ -1,3 +1,4 @@
+import { ViceFrameQueue } from './vice-frame-queue';
 import { Endpoint } from '@theia/core/lib/browser/endpoint';
 
 import {
@@ -28,22 +29,7 @@ export function createViceEmbedFrameSocket(
     path: CommodoreViceEmbedFrameSocketPath
   }).getWebSocketUrl().toString();
   const socket = new WebSocket(url);
-  let pendingFrame: ViceEmbedBinaryFrame | undefined;
-  let animationFrame: number | undefined;
-  const flushPendingFrame = (): void => {
-    animationFrame = undefined;
-    const frame = pendingFrame;
-    pendingFrame = undefined;
-    if (frame) {
-      onFrame(frame);
-    }
-  };
-  const scheduleFrame = (frame: ViceEmbedBinaryFrame): void => {
-    pendingFrame = frame;
-    if (animationFrame === undefined) {
-      animationFrame = window.requestAnimationFrame(flushPendingFrame);
-    }
-  };
+  const queue = new ViceFrameQueue<ViceEmbedBinaryFrame>(window, onFrame);
   socket.binaryType = 'arraybuffer';
   socket.onmessage = (event) => {
     try {
@@ -51,7 +37,7 @@ export function createViceEmbedFrameSocket(
       if (buffer instanceof Promise) {
         void buffer.then((resolved) => {
           if (resolved) {
-            scheduleFrame(parseViceEmbedBinaryFrameRecord(resolved));
+            queue.push(parseViceEmbedBinaryFrameRecord(resolved));
           }
         }).catch((error) => {
           onError?.(error instanceof Error ? error.message : String(error));
@@ -59,19 +45,13 @@ export function createViceEmbedFrameSocket(
         return;
       }
       if (buffer) {
-        scheduleFrame(parseViceEmbedBinaryFrameRecord(buffer));
+        queue.push(parseViceEmbedBinaryFrameRecord(buffer));
       }
     } catch (error) {
       onError?.(error instanceof Error ? error.message : String(error));
     }
   };
-  socket.onclose = () => {
-    if (animationFrame !== undefined) {
-      window.cancelAnimationFrame(animationFrame);
-      animationFrame = undefined;
-    }
-    pendingFrame = undefined;
-  };
+  socket.onclose = () => queue.close();
   socket.onerror = () => onError?.('VICE frame socket failed.');
   return socket;
 }
